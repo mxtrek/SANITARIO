@@ -150,7 +150,7 @@ function drawHeaderAndFooter(
   }
 }
 
-export async function generateEettPdf(project: ProjectData): Promise<void> {
+async function buildEettPdfDoc(project: ProjectData): Promise<jsPDF> {
   const docModel = buildEettDocument(project);
 
   const doc = new jsPDF({
@@ -561,11 +561,24 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
     drawHeaderAndFooter(doc, project, docModel.headerTitle, p, totalPages, pdfFont);
   }
 
+  return doc;
+}
+
+export async function generateEettPdfBlob(project: ProjectData): Promise<Blob> {
+  const doc = await buildEettPdfDoc(project);
+  return doc.output('blob');
+}
+
+export async function generateEettPdf(
+  project: ProjectData,
+  customFileName?: string
+): Promise<void> {
+  const doc = await buildEettPdfDoc(project);
   const slug = (project.identificacionLote || project.propietario || 'PROYECTO')
     .trim()
     .replace(/[^a-zA-Z0-9_-]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .toUpperCase();
 
-  doc.save(`EETT_ALCANTARILLADO_${slug || 'PROYECTO'}.pdf`);
+  doc.save(customFileName || `EETT_ALCANTARILLADO_${slug || 'PROYECTO'}.pdf`);
 }

@@ -1,3 +1,4 @@
+import type { CarpetaIngresoConfig } from './carpetaIngreso';
 import type { DxfExportSettings } from './dxfExport';
 import type { PendientesSheetState } from './pendientesCalc';
 
@@ -230,4 +231,7 @@ export interface ProjectData {
 
   // Preferencias de exportación DXF de tablas
   dxfSettings: DxfExportSettings;
+
+  // Configuración de Carpeta de Ingreso (ZIP con PDFs numerados)
+  carpetaIngreso: CarpetaIngresoConfig;
 }

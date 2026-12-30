@@ -1,3 +1,4 @@
+import { createDefaultCarpetaIngresoConfig } from './carpetaIngreso';
 import { createDefaultDxfSettings } from './dxfExport';
 import { ARTEFACTOS_CATALOGO, MESES_ES } from './normativa';
 import { createBlankPendientesState, createExamplePendientesState } from './pendientesCalc';
@@ -206,6 +207,9 @@ export function createExampleProject(): ProjectData {
     }),
     pendientes: createExamplePendientesState(),
     dxfSettings: createDefaultDxfSettings(),
+    carpetaIngreso: createDefaultCarpetaIngresoConfig({
+      codigoSufijo: 'LOTE3',
+    }),
   };
 }
 
@@ -328,5 +332,6 @@ export function createBlankProject(): ProjectData {
     }),
     pendientes: createBlankPendientesState(),
     dxfSettings: createDefaultDxfSettings(),
+    carpetaIngreso: createDefaultCarpetaIngresoConfig(),
   };
 }

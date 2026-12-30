@@ -279,7 +279,7 @@ function drawAbsorptionCurveInPdf(
   doc.text('Tiempo (min)', plotX + plotW / 2, plotY + plotH + 7.5, { align: 'center' });
 }
 
-export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
+async function buildMemoriaPdfDoc(project: ProjectData): Promise<jsPDF> {
   const calc = calculateProject(project);
   const format = project.formatoPapel === 'a4' ? 'a4' : 'letter';
   const doc = new jsPDF({
@@ -1383,8 +1383,21 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
     drawHeaderAndFooter(doc, project, p, totalPages, pdfFont);
   }
 
+  return doc;
+}
+
+export async function generateMemoriaPdfBlob(project: ProjectData): Promise<Blob> {
+  const doc = await buildMemoriaPdfDoc(project);
+  return doc.output('blob');
+}
+
+export async function generateMemoriaPdf(
+  project: ProjectData,
+  customFileName?: string
+): Promise<void> {
+  const doc = await buildMemoriaPdfDoc(project);
   const fileSafe = (project.identificacionLote || project.propietario || 'proyecto')
     .replace(/[^a-zA-Z0-9_-]+/g, '_')
     .toUpperCase();
-  doc.save(`MEMORIA_ALCANTARILLADO_${fileSafe}.pdf`);
+  doc.save(customFileName || `MEMORIA_ALCANTARILLADO_${fileSafe}.pdf`);
 }

@@ -1,0 +1,534 @@
+import JSZip from 'jszip';
+import { generateEettPdfBlob } from './eettPdfExport';
+import { generateMemoriaPdfBlob } from './pdfExport';
+import type { ProjectData } from './types';
+
+export type CarpetaItemSource = 'upload' | 'app_eett' | 'app_memoria';
+
+export interface CarpetaIngresoItem {
+  id: string;
+  source: CarpetaItemSource;
+  baseName: string;
+  includeProjectCode: boolean;
+  included: boolean;
+}
+
+export interface CarpetaIngresoConfig {
+  folderName: string;
+  codigoSufijo: string;
+  items: CarpetaIngresoItem[];
+}
+
+export interface UploadedPdfFile {
+  fileName: string;
+  size: number;
+  lastModified: number;
+  blob: Blob;
+}
+
+export interface CarpetaDocumentPreset {
+  baseName: string;
+  includeProjectCode: boolean;
+}
+
+export const CARPETA_PRESETS: CarpetaDocumentPreset[] = [
+  { baseName: 'CERTIFICADO_DE_INFORMACIONES_PREVIAS', includeProjectCode: true },
+  { baseName: 'CARTA_PODER', includeProjectCode: true },
+  { baseName: 'CERTIFICADO_APR', includeProjectCode: true },
+  { baseName: 'PLANO_UBICACION', includeProjectCode: true },
+  { baseName: 'RESOLUCION_SANITARIA_ANTERIOR', includeProjectCode: true },
+];
+
+export const DEFAULT_CARPETA_FOLDER_NAME = 'ingreso alcantarillado';
+
+export function createDefaultCarpetaItems(): CarpetaIngresoItem[] {
+  return [
+    {
+      id: 'cert-dominio',
+      source: 'upload',
+      baseName: 'CERTIFICADO_DE_DOMINIO_VIGENTE',
+      includeProjectCode: true,
+      included: true,
+    },
+    {
+      id: 'cedula-propietario',
+      source: 'upload',
+      baseName: 'CEDULA_DE_IDENTIDAD_PROPIETARIO',
+      includeProjectCode: true,
+      included: true,
+    },
+    {
+      id: 'cedula-proyectista',
+      source: 'upload',
+      baseName: 'CEDULA_DE_IDENTIDAD_PROYECTISTA',
+      includeProjectCode: true,
+      included: true,
+    },
+    {
+      id: 'titulo-proyectista',
+      source: 'upload',
+      baseName: 'TITULO_PROYECTISTA',
+      includeProjectCode: true,
+      included: true,
+    },
+    {
+      id: 'factibilidad-ap',
+      source: 'upload',
+      baseName: 'FACTIBILIDAD_AGUA_POTABLE',
+      includeProjectCode: true,
+      included: true,
+    },
+    {
+      id: 'eett-alc',
+      source: 'app_eett',
+      baseName: 'EETT_ALC',
+      includeProjectCode: true,
+      included: true,
+    },
+    {
+      id: 'memo-alc',
+      source: 'app_memoria',
+      baseName: 'MEMO_ALC',
+      includeProjectCode: true,
+      included: true,
+    },
+    {
+      id: 'plano-alc',
+      source: 'upload',
+      baseName: 'PLANO_ALC',
+      includeProjectCode: true,
+      included: true,
+    },
+    {
+      id: 'catalogos-fichas',
+      source: 'upload',
+      baseName: 'CATALOGOS_Y_FICHAS',
+      includeProjectCode: true,
+      included: true,
+    },
+  ];
+}
+
+export function createDefaultCarpetaIngresoConfig(
+  overrides?: Partial<CarpetaIngresoConfig>
+): CarpetaIngresoConfig {
+  return {
+    folderName: DEFAULT_CARPETA_FOLDER_NAME,
+    codigoSufijo: '',
+    items: createDefaultCarpetaItems(),
+    ...overrides,
+  };
+}
+
+export function sanitizeFileSegment(raw: string): string {
+  return raw
+    .replace(/[<>:"/\\|?*\x00-\x1f]+/g, '')
+    .trim()
+    .replace(/[\s_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/\.+$/, '');
+}
+
+export function sanitizeCodeSuffix(raw: string): string {
+  return raw
+    .replace(/[<>:"/\\|?*\x00-\x1f]+/g, '')
+    .replace(/\s+/g, '_')
+    .trim()
+    .replace(/^_+|_+$/g, '')
+    .toUpperCase();
+}
+
+export function sanitizeFolderName(raw: string): string {
+  const cleaned = raw
+    .replace(/[<>:"/\\|?*\x00-\x1f]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\.+|\.+$/g, '');
+  return cleaned || DEFAULT_CARPETA_FOLDER_NAME;
+}
+
+export function suggestCodeFromProject(project: ProjectData): string {
+  const rawCode = project.codigoProyecto.trim();
+  if (rawCode && rawCode.length <= 16 && !/[\\/]/.test(rawCode)) {
+    return sanitizeCodeSuffix(rawCode);
+  }
+  const lote = project.identificacionLote.trim();
+  if (lote) {
+    return sanitizeCodeSuffix(lote.replace(/\s+/g, ''));
+  }
+  return '';
+}
+
+export interface ComputedCarpetaName {
+  order: number | null;
+  fileName: string;
+}
+
+export function computeCarpetaOutputNames(
+  config: CarpetaIngresoConfig
+): Record<string, ComputedCarpetaName> {
+  const cleanCode = sanitizeCodeSuffix(config.codigoSufijo);
+  const usedNames = new Set<string>();
+  const result: Record<string, ComputedCarpetaName> = {};
+  let seq = 0;
+
+  for (const item of config.items) {
+    const cleanBase = sanitizeFileSegment(item.baseName) || 'DOCUMENTO';
+    const suffix = item.includeProjectCode && cleanCode ? `_${cleanCode}` : '';
+
+    if (!item.included) {
+      result[item.id] = {
+        order: null,
+        fileName: `${cleanBase}${suffix}.pdf`,
+      };
+      continue;
+    }
+
+    seq += 1;
+    const prefix = String(seq).padStart(2, '0');
+    let candidate = `${prefix}_${cleanBase}${suffix}.pdf`;
+    let dupCounter = 2;
+    while (usedNames.has(candidate.toLowerCase())) {
+      candidate = `${prefix}_${cleanBase}${suffix}_${dupCounter}.pdf`;
+      dupCounter += 1;
+    }
+    usedNames.add(candidate.toLowerCase());
+    result[item.id] = {
+      order: seq,
+      fileName: candidate,
+    };
+  }
+
+  return result;
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1).replace('.', ',')} KB`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(2).replace('.', ',')} MB`;
+}
+
+export function hydrateCarpetaIngresoConfig(
+  raw: unknown,
+  fallback?: CarpetaIngresoConfig
+): CarpetaIngresoConfig {
+  const base = fallback ?? createDefaultCarpetaIngresoConfig();
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...base,
+      items: base.items.map((item) => ({ ...item })),
+    };
+  }
+
+  const src = raw as Partial<CarpetaIngresoConfig>;
+  const folderName =
+    typeof src.folderName === 'string' && src.folderName.trim()
+      ? src.folderName
+      : base.folderName;
+  const codigoSufijo =
+    typeof src.codigoSufijo === 'string' ? src.codigoSufijo : base.codigoSufijo;
+
+  let items: CarpetaIngresoItem[] = base.items.map((item) => ({ ...item }));
+  if (Array.isArray(src.items) && src.items.length > 0) {
+    const seenIds = new Set<string>();
+    const parsed: CarpetaIngresoItem[] = [];
+    for (let i = 0; i < src.items.length; i += 1) {
+      const entry = src.items[i] as Partial<CarpetaIngresoItem> | null;
+      if (!entry || typeof entry !== 'object') continue;
+      const source: CarpetaItemSource =
+        entry.source === 'app_eett' || entry.source === 'app_memoria'
+          ? entry.source
+          : 'upload';
+      let id =
+        typeof entry.id === 'string' && entry.id.trim()
+          ? entry.id.trim()
+          : `doc-${i + 1}`;
+      if (seenIds.has(id)) {
+        id = `${id}-${i + 1}`;
+      }
+      seenIds.add(id);
+      const baseName =
+        typeof entry.baseName === 'string' && entry.baseName.trim()
+          ? entry.baseName
+          : source === 'app_eett'
+          ? 'EETT_ALC'
+          : source === 'app_memoria'
+          ? 'MEMO_ALC'
+          : `DOCUMENTO ${i + 1}`;
+      parsed.push({
+        id,
+        source,
+        baseName,
+        includeProjectCode:
+          typeof entry.includeProjectCode === 'boolean'
+            ? entry.includeProjectCode
+            : true,
+        included: typeof entry.included === 'boolean' ? entry.included : true,
+      });
+    }
+    if (parsed.length > 0) {
+      const legacy6Ids = [
+        'cert-dominio',
+        'carnet-propietario',
+        'factibilidad-ap',
+        'eett-alc',
+        'memo-alc',
+        'plano-alc',
+      ];
+      const default9Ids = createDefaultCarpetaItems().map((it) => it.id);
+      const isUntouchedLegacy6 =
+        parsed.length === legacy6Ids.length &&
+        parsed.every((it, idx) => it.id === legacy6Ids[idx]);
+      const isPrevious9WithoutSuffix =
+        parsed.length === default9Ids.length &&
+        parsed.every((it, idx) => it.id === default9Ids[idx]) &&
+        parsed[0].includeProjectCode === false &&
+        parsed[parsed.length - 1].includeProjectCode === false;
+
+      if (isUntouchedLegacy6 || isPrevious9WithoutSuffix) {
+        items = createDefaultCarpetaItems();
+      } else {
+        items = parsed;
+      }
+    }
+  }
+
+  return {
+    folderName,
+    codigoSufijo,
+    items,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// IndexedDB local cache for uploaded PDF blobs (avoids localStorage 5MB cap)
+// ---------------------------------------------------------------------------
+
+const IDB_NAME = 'proyecto_sanitario_carpeta_v1';
+const IDB_STORE = 'uploaded_pdfs';
+
+interface StoredPdfRecord {
+  itemId: string;
+  fileName: string;
+  size: number;
+  lastModified: number;
+  blob: Blob;
+}
+
+function openPdfDb(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = window.indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE, { keyPath: 'itemId' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function loadStoredPdfs(): Promise<Record<string, UploadedPdfFile>> {
+  const db = await openPdfDb();
+  if (!db) return {};
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const store = tx.objectStore(IDB_STORE);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const out: Record<string, UploadedPdfFile> = {};
+        const rows = (req.result as StoredPdfRecord[]) || [];
+        for (const row of rows) {
+          if (row && typeof row.itemId === 'string' && row.blob instanceof Blob) {
+            out[row.itemId] = {
+              fileName: row.fileName,
+              size: row.size,
+              lastModified: row.lastModified,
+              blob: row.blob,
+            };
+          }
+        }
+        resolve(out);
+      };
+      req.onerror = () => resolve({});
+    } catch {
+      resolve({});
+    }
+  });
+}
+
+export async function saveStoredPdf(
+  itemId: string,
+  file: UploadedPdfFile
+): Promise<void> {
+  const db = await openPdfDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      const store = tx.objectStore(IDB_STORE);
+      const record: StoredPdfRecord = {
+        itemId,
+        fileName: file.fileName,
+        size: file.size,
+        lastModified: file.lastModified,
+        blob: file.blob,
+      };
+      store.put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export async function deleteStoredPdf(itemId: string): Promise<void> {
+  const db = await openPdfDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(itemId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export async function clearStoredPdfs(): Promise<void> {
+  const db = await openPdfDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Single file & ZIP packaging
+// ---------------------------------------------------------------------------
+
+export function triggerBlobDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export interface CarpetaZipResult {
+  zipFileName: string;
+  folderName: string;
+  includedFiles: string[];
+  skippedUploadNames: string[];
+}
+
+export async function buildCarpetaIngresoZipBlob(
+  project: ProjectData,
+  config: CarpetaIngresoConfig,
+  uploadedFiles: Record<string, UploadedPdfFile>,
+  onProgress?: (label: string) => void
+): Promise<{ blob: Blob; result: CarpetaZipResult }> {
+  const zip = new JSZip();
+  const folderName = sanitizeFolderName(config.folderName);
+  const folder = zip.folder(folderName);
+  if (!folder) {
+    throw new Error('No se pudo inicializar la carpeta interna del archivo ZIP.');
+  }
+
+  const names = computeCarpetaOutputNames(config);
+  const includedFiles: string[] = [];
+  const skippedUploadNames: string[] = [];
+
+  for (const item of config.items) {
+    if (!item.included) continue;
+    const computed = names[item.id];
+    if (!computed) continue;
+
+    if (item.source === 'app_eett') {
+      onProgress?.(`Generando ${computed.fileName}…`);
+      const blob = await generateEettPdfBlob(project);
+      folder.file(computed.fileName, blob);
+      includedFiles.push(computed.fileName);
+    } else if (item.source === 'app_memoria') {
+      onProgress?.(`Generando ${computed.fileName}…`);
+      const blob = await generateMemoriaPdfBlob(project);
+      folder.file(computed.fileName, blob);
+      includedFiles.push(computed.fileName);
+    } else {
+      const uploaded = uploadedFiles[item.id];
+      if (uploaded) {
+        onProgress?.(`Agregando ${computed.fileName}…`);
+        folder.file(computed.fileName, uploaded.blob);
+        includedFiles.push(computed.fileName);
+      } else {
+        skippedUploadNames.push(computed.fileName);
+      }
+    }
+  }
+
+  onProgress?.('Comprimiendo carpeta en ZIP…');
+  const blob = await zip.generateAsync({
+    type: 'blob',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 3 },
+  });
+
+  const cleanCode = sanitizeCodeSuffix(config.codigoSufijo);
+  const folderSlug = folderName
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  const zipFileName = cleanCode
+    ? `${folderSlug || 'ingreso_alcantarillado'}_${cleanCode}.zip`
+    : `${folderSlug || 'ingreso_alcantarillado'}.zip`;
+
+  return {
+    blob,
+    result: {
+      zipFileName,
+      folderName,
+      includedFiles,
+      skippedUploadNames,
+    },
+  };
+}
+
+export async function downloadCarpetaIngresoZip(
+  project: ProjectData,
+  config: CarpetaIngresoConfig,
+  uploadedFiles: Record<string, UploadedPdfFile>,
+  onProgress?: (label: string) => void
+): Promise<CarpetaZipResult> {
+  const { blob, result } = await buildCarpetaIngresoZipBlob(
+    project,
+    config,
+    uploadedFiles,
+    onProgress
+  );
+  triggerBlobDownload(blob, result.zipFileName);
+  return result;
+}

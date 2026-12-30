@@ -16,6 +16,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { CarpetaIngresoWorkspace } from './components/CarpetaIngresoWorkspace';
 import { ConfigModal } from './components/ConfigModal';
 import { DxfTablesWorkspace } from './components/DxfTablesWorkspace';
 import { EettPreview } from './components/EettPreview';
@@ -29,6 +30,14 @@ import { StepRevision } from './components/steps/StepRevision';
 import { StepSolucion } from './components/steps/StepSolucion';
 import { StepTabla2 } from './components/steps/StepTabla2';
 import { calculateProject } from './lib/calculations';
+import {
+  clearStoredPdfs,
+  deleteStoredPdf,
+  loadStoredPdfs,
+  saveStoredPdf,
+  type CarpetaIngresoConfig,
+  type UploadedPdfFile,
+} from './lib/carpetaIngreso';
 import { createBlankProject, createDefaultEettConfig, createExampleProject } from './lib/defaults';
 import { getDocFontSpec } from './lib/docFonts';
 import { hydrateDxfSettings, type DxfExportSettings } from './lib/dxfExport';
@@ -123,7 +132,10 @@ export default function App() {
   const [project, setProject] = useState<ProjectData>(loadInitialProject);
   const [step, setStep] = useState<number>(0);
   const [activeDoc, setActiveDoc] = useState<DocumentoActivo>('memoria');
-  const [activeSection, setActiveSection] = useState<'documentos' | 'pendientes' | 'dxf'>('documentos');
+  const [activeSection, setActiveSection] = useState<
+    'documentos' | 'pendientes' | 'dxf' | 'carpeta'
+  >('documentos');
+  const [uploadedPdfs, setUploadedPdfs] = useState<Record<string, UploadedPdfFile>>({});
   const [exportingMemoriaPdf, setExportingMemoriaPdf] = useState(false);
   const [exportingMemoriaWord, setExportingMemoriaWord] = useState(false);
   const [exportingEettPdf, setExportingEettPdf] = useState(false);
@@ -145,8 +157,17 @@ export default function App() {
   const canExportMemoria = project.artefactosValidados && calc.totalArtefactos > 0;
   const isPendientes = activeSection === 'pendientes';
   const isDxf = activeSection === 'dxf';
+  const isCarpeta = activeSection === 'carpeta';
   const isDocumentos = activeSection === 'documentos';
   const isEettDoc = activeDoc === 'eett';
+
+  useEffect(() => {
+    void loadStoredPdfs().then((stored) => {
+      if (Object.keys(stored).length > 0) {
+        setUploadedPdfs(stored);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     try {
@@ -291,6 +312,35 @@ export default function App() {
     }));
   };
 
+  const handleCarpetaIngresoChange = (
+    next: CarpetaIngresoConfig | ((prev: CarpetaIngresoConfig) => CarpetaIngresoConfig)
+  ) => {
+    setProject((prev) => ({
+      ...prev,
+      carpetaIngreso: typeof next === 'function' ? next(prev.carpetaIngreso) : next,
+    }));
+  };
+
+  const handleUploadCarpetaPdf = (itemId: string, file: File) => {
+    const uploaded: UploadedPdfFile = {
+      fileName: file.name,
+      size: file.size,
+      lastModified: file.lastModified,
+      blob: file,
+    };
+    setUploadedPdfs((prev) => ({ ...prev, [itemId]: uploaded }));
+    void saveStoredPdf(itemId, uploaded);
+  };
+
+  const handleRemoveCarpetaPdf = (itemId: string) => {
+    setUploadedPdfs((prev) => {
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
+    void deleteStoredPdf(itemId);
+  };
+
   const handleDownloadMemoriaPdf = async () => {
     if (!canExportMemoria) {
       setStep(2);
@@ -371,6 +421,8 @@ export default function App() {
 
   const handleNewBlank = () => {
     setProject(createBlankProject());
+    setUploadedPdfs({});
+    void clearStoredPdfs();
     setActiveProjectName(null);
     setStep(0);
     setExportError(null);
@@ -568,6 +620,19 @@ export default function App() {
             >
               Tablas DXF
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isCarpeta}
+              onClick={() => setActiveSection('carpeta')}
+              className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+                isCarpeta
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Carpeta de Ingreso
+            </button>
           </div>
         </div>
 
@@ -666,6 +731,18 @@ export default function App() {
             project={project}
             settings={project.dxfSettings}
             onChangeSettings={handleDxfSettingsChange}
+          />
+        </main>
+      ) : isCarpeta ? (
+        <main className="flex-1 flex flex-col min-h-0 bg-[#F4F6F8]">
+          <CarpetaIngresoWorkspace
+            project={project}
+            config={project.carpetaIngreso}
+            uploadedFiles={uploadedPdfs}
+            canExportMemoria={canExportMemoria}
+            onChangeConfig={handleCarpetaIngresoChange}
+            onUploadFile={handleUploadCarpetaPdf}
+            onRemoveFile={handleRemoveCarpetaPdf}
           />
         </main>
       ) : (

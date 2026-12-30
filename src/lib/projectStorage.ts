@@ -1,3 +1,4 @@
+import { hydrateCarpetaIngresoConfig } from './carpetaIngreso';
 import { createBlankProject } from './defaults';
 import { isValidTipografia } from './docFonts';
 import { hydrateDxfSettings } from './dxfExport';
@@ -270,6 +271,7 @@ export function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData
     eett: blank.eett,
     pendientes: blank.pendientes,
     dxfSettings: blank.dxfSettings,
+    carpetaIngreso: blank.carpetaIngreso,
   };
 
   if (merged.calicatasMinutos.length === 0) {
@@ -375,6 +377,7 @@ export function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData
     createBlankPendientesState()
   );
   merged.dxfSettings = hydrateDxfSettings(rawObj.dxfSettings);
+  merged.carpetaIngreso = hydrateCarpetaIngresoConfig(rawObj.carpetaIngreso);
 
   return merged;
 }
@@ -399,7 +402,8 @@ export function parseImportedProjectJson(
       'tipoSolucion' in candidate ||
       'direccion' in candidate ||
       'pendientes' in candidate ||
-      'dxfSettings' in candidate;
+      'dxfSettings' in candidate ||
+      'carpetaIngreso' in candidate;
 
     if (!hasExpectedKeys) {
       return {
