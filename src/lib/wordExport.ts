@@ -69,10 +69,10 @@ const NO_TABLE_BORDERS = {
 };
 
 const CELL_MARGINS = {
-  top: 45,
-  bottom: 45,
-  left: 80,
-  right: 80,
+  top: 38,
+  bottom: 38,
+  left: 72,
+  right: 72,
 };
 
 function buildVCard(project: ProjectData): string {
@@ -319,6 +319,7 @@ interface CellOpts {
   vMerge?: (typeof VerticalMergeType)[keyof typeof VerticalMergeType];
   fill?: string;
   width?: number;
+  keepNext?: boolean;
 }
 
 function makeCell(text: string, opts: CellOpts = {}): TableCell {
@@ -329,6 +330,7 @@ function makeCell(text: string, opts: CellOpts = {}): TableCell {
       new Paragraph({
         alignment: opts.align ?? AlignmentType.CENTER,
         spacing: { before: 0, after: 0, line: 220 },
+        keepNext: opts.keepNext,
         children: [
           new TextRun({
             text: line,
@@ -389,12 +391,21 @@ function makeSubHeading(title: string): Paragraph {
 
 function makeBodyParagraph(
   text: string,
-  opts?: { after?: number; leftIndent?: number; bold?: boolean; italic?: boolean; size?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType] }
+  opts?: {
+    after?: number;
+    leftIndent?: number;
+    bold?: boolean;
+    italic?: boolean;
+    size?: number;
+    keepNext?: boolean;
+    align?: (typeof AlignmentType)[keyof typeof AlignmentType];
+  }
 ): Paragraph {
   return new Paragraph({
     alignment: opts?.align ?? AlignmentType.JUSTIFIED,
     spacing: { before: 0, after: opts?.after ?? 110, line: 250 },
     indent: opts?.leftIndent ? { left: opts.leftIndent } : undefined,
+    keepNext: opts?.keepNext,
     children: [
       new TextRun({
         text,
@@ -415,180 +426,214 @@ function buildCamaraUnifiedTable(
 ): Table {
   const diasRed = Math.max(1, Math.floor(r.frecuenciaDias));
   const factorVol = fmtNum(cam.minutosRetencion / 1000, 2);
-  const cols = [1531, 1474, 1474, 1701, 2210]; // total = 8390 dxa (~148mm)
-  const yellow = 'FFF200';
+  const cols = [1135, 1077, 1135, 1531, 2042]; // total = 6920 dxa (~122mm)
+  const totalW = 6920;
 
   const rows: TableRow[] = [
     // Title row
     new TableRow({
       tableHeader: true,
+      cantSplit: true,
       children: [
         makeCell(title, {
           colSpan: 5,
           bold: true,
-          size: 19,
-          width: 8390,
+          size: 18,
+          width: totalW,
+          keepNext: true,
         }),
       ],
     }),
     // Subheader row + vertical blank right cell start
     new TableRow({
+      cantSplit: true,
       children: [
-        makeCell('Artefacto', { bold: true, width: cols[0] }),
-        makeCell('cant', { bold: true, width: cols[1] }),
-        makeCell('Gasto c/u', { bold: true, width: cols[2] }),
-        makeCell('Lts/min. Total', { bold: true, width: cols[3] }),
-        makeCell('', { vMerge: VerticalMergeType.RESTART, width: cols[4] }),
+        makeCell('Artefacto', { bold: true, size: 16, width: cols[0], keepNext: true }),
+        makeCell('cant', { bold: true, size: 16, width: cols[1], keepNext: true }),
+        makeCell('Gasto c/u', { bold: true, size: 16, width: cols[2], keepNext: true }),
+        makeCell('Lts/min. Total', { bold: true, size: 16, width: cols[3], keepNext: true }),
+        makeCell('', { vMerge: VerticalMergeType.RESTART, size: 16, width: cols[4], keepNext: true }),
       ],
     }),
     // Artefactos rows
     ...cam.artefactos.map(
       (a) =>
         new TableRow({
+          cantSplit: true,
           children: [
-            makeCell(a.sigla, { width: cols[0] }),
-            makeCell(String(a.cantidad), { width: cols[1] }),
-            makeCell(String(a.gastoUnitario), { width: cols[2] }),
-            makeCell(String(a.cantidad * a.gastoUnitario), { width: cols[3] }),
-            makeCell('', { vMerge: VerticalMergeType.CONTINUE, width: cols[4] }),
+            makeCell(a.sigla, { size: 16, width: cols[0], keepNext: true }),
+            makeCell(String(a.cantidad), { size: 16, width: cols[1], keepNext: true }),
+            makeCell(String(a.gastoUnitario), { size: 16, width: cols[2], keepNext: true }),
+            makeCell(String(a.cantidad * a.gastoUnitario), { size: 16, width: cols[3], keepNext: true }),
+            makeCell('', { vMerge: VerticalMergeType.CONTINUE, size: 16, width: cols[4], keepNext: true }),
           ],
         })
     ),
     // CAUDAL (Q)
     new TableRow({
+      cantSplit: true,
       children: [
         makeCell('CAUDAL (Q)', {
           colSpan: 3,
           bold: true,
+          size: 16,
           width: cols[0] + cols[1] + cols[2],
+          keepNext: true,
         }),
-        makeCell(`${r.caudalQ} lt/min`, { width: cols[3] }),
-        makeCell('', { vMerge: VerticalMergeType.CONTINUE, width: cols[4] }),
+        makeCell(`${r.caudalQ} lt/min`, { size: 16, width: cols[3], keepNext: true }),
+        makeCell('', { vMerge: VerticalMergeType.CONTINUE, size: 16, width: cols[4], keepNext: true }),
       ],
     }),
     // QMC
     new TableRow({
+      cantSplit: true,
       children: [
         makeCell('Capacidad Máxima Retención (QMC)', {
           colSpan: 3,
           bold: true,
+          size: 16,
           width: cols[0] + cols[1] + cols[2],
+          keepNext: true,
         }),
-        makeCell(`${fmtNum(r.cmr, 1)} kg`, { width: cols[3] }),
-        makeCell(`(Q*${fmtNum(cam.crm, 1)})`, { width: cols[4] }),
+        makeCell(`${fmtNum(r.cmr, 1)} kg`, { size: 16, width: cols[3], keepNext: true }),
+        makeCell(`(Q*${fmtNum(cam.crm, 1)})`, { size: 16, width: cols[4], keepNext: true }),
       ],
     }),
     // Grasas removidas al día (R) - row 1
     new TableRow({
+      cantSplit: true,
       children: [
         makeCell('Grasas removidas al día (R)', {
           colSpan: 3,
           vMerge: VerticalMergeType.RESTART,
           bold: true,
+          size: 16,
           width: cols[0] + cols[1] + cols[2],
+          keepNext: true,
         }),
         makeCell(`${fmtNum(r.r, 1)} kg/dia`, {
           vMerge: VerticalMergeType.RESTART,
+          size: 16,
           width: cols[3],
+          keepNext: true,
         }),
-        makeCell('0,00006*C*Q*J', { width: cols[4] }),
+        makeCell('0,00006*C*Q*J', { size: 16, width: cols[4], keepNext: true }),
       ],
     }),
     // Grasas removidas al día (R) - row 2
     new TableRow({
+      cantSplit: true,
       children: [
         makeCell('', {
           colSpan: 3,
           vMerge: VerticalMergeType.CONTINUE,
           width: cols[0] + cols[1] + cols[2],
+          keepNext: true,
         }),
-        makeCell('', { vMerge: VerticalMergeType.CONTINUE, width: cols[3] }),
+        makeCell('', { vMerge: VerticalMergeType.CONTINUE, width: cols[3], keepNext: true }),
         makeCell(`J=${cam.duracionJornada} hr y C=${cam.concentracionGrasas} mg/lt`, {
-          size: 15,
+          size: 14,
           width: cols[4],
+          keepNext: true,
         }),
       ],
     }),
     // Frecuencia de Limpieza (F) - row 1
     new TableRow({
+      cantSplit: true,
       children: [
         makeCell('Frecuencia de Limpieza (F)', {
           colSpan: 3,
           vMerge: VerticalMergeType.RESTART,
           bold: true,
+          size: 16,
           width: cols[0] + cols[1] + cols[2],
+          keepNext: true,
         }),
-        makeCell(`${fmtNum(r.frecuenciaDias, 1)} dias`, { width: cols[3] }),
-        makeCell('QMC/R', { width: cols[4] }),
+        makeCell(`${fmtNum(r.frecuenciaDias, 1)} dias`, { size: 16, width: cols[3], keepNext: true }),
+        makeCell('QMC/R', { size: 16, width: cols[4], keepNext: true }),
       ],
     }),
     // Frecuencia de Limpieza (F) - row 2
     new TableRow({
+      cantSplit: true,
       children: [
         makeCell('', {
           colSpan: 3,
           vMerge: VerticalMergeType.CONTINUE,
           width: cols[0] + cols[1] + cols[2],
+          keepNext: true,
         }),
         makeCell(`FRECUENCIA DE LIMPIEZA CADA ${diasRed} DIAS`, {
           colSpan: 2,
           bold: true,
-          size: 15,
+          size: 14,
           width: cols[3] + cols[4],
+          keepNext: true,
         }),
       ],
     }),
     // Volumen (V m3)
     new TableRow({
+      cantSplit: true,
       children: [
         makeCell('Volumen (V m3)', {
           colSpan: 3,
           bold: true,
+          size: 16,
           width: cols[0] + cols[1] + cols[2],
+          keepNext: true,
         }),
         makeCell(`${fmtNum(r.volumenRequeridoM3, 2)} m3`, {
           bold: true,
+          size: 16,
           width: cols[3],
+          keepNext: true,
         }),
-        makeCell(`Q*${factorVol}`, { width: cols[4] }),
+        makeCell(`Q*${factorVol}`, { size: 16, width: cols[4], keepNext: true }),
       ],
     }),
     // DIMENSIONES
     new TableRow({
+      cantSplit: true,
       children: [
         makeCell('DIMENSIONES', {
           colSpan: 5,
           bold: true,
-          width: 8390,
+          size: 16,
+          width: totalW,
+          keepNext: true,
         }),
       ],
     }),
-    // Yellow headers
+    // Dimensiones headers (clean white cells)
     new TableRow({
+      cantSplit: true,
       children: [
-        makeCell('Volumen', { bold: true, fill: yellow, width: cols[0] }),
-        makeCell('Ancho', { fill: yellow, width: cols[1] }),
-        makeCell('Largo', { fill: yellow, width: cols[2] }),
-        makeCell('Prof. Liquido', { fill: yellow, width: cols[3] }),
+        makeCell('Volumen', { bold: true, size: 16, width: cols[0], keepNext: true }),
+        makeCell('Ancho', { size: 16, width: cols[1], keepNext: true }),
+        makeCell('Largo', { size: 16, width: cols[2], keepNext: true }),
+        makeCell('Prof. Liquido', { size: 16, width: cols[3], keepNext: true }),
         makeCell('Prof. Min. Cámara\n(Prof. Liq. *1,2)', {
-          size: 15,
-          fill: yellow,
+          size: 14,
           width: cols[4],
+          keepNext: true,
         }),
       ],
     }),
-    // Yellow values
+    // Dimensiones values
     new TableRow({
+      cantSplit: true,
       children: [
         makeCell(`${fmtNum(r.volumenProyectadoM3, 2)} m3`, {
           bold: true,
-          fill: yellow,
+          size: 16,
           width: cols[0],
         }),
-        makeCell(`${fmtNum(cam.ancho, 2)} m`, { fill: yellow, width: cols[1] }),
-        makeCell(`${fmtNum(cam.largo, 2)} m`, { fill: yellow, width: cols[2] }),
-        makeCell(`${fmtNum(cam.profLiquido, 2)} m`, { fill: yellow, width: cols[3] }),
-        makeCell(`${fmtNum(r.profMinimaM, 2)} m`, { fill: yellow, width: cols[4] }),
+        makeCell(`${fmtNum(cam.ancho, 2)} m`, { size: 16, width: cols[1] }),
+        makeCell(`${fmtNum(cam.largo, 2)} m`, { size: 16, width: cols[2] }),
+        makeCell(`${fmtNum(cam.profLiquido, 2)} m`, { size: 16, width: cols[3] }),
+        makeCell(`${fmtNum(r.profMinimaM, 2)} m`, { size: 16, width: cols[4] }),
       ],
     }),
   ];
@@ -596,7 +641,7 @@ function buildCamaraUnifiedTable(
   return new Table({
     alignment: AlignmentType.CENTER,
     layout: TableLayoutType.FIXED,
-    width: { size: 8390, type: WidthType.DXA },
+    width: { size: totalW, type: WidthType.DXA },
     columnWidths: cols,
     borders: ALL_GRID_BORDERS,
     rows,
@@ -613,7 +658,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
 
   const pageWidth = isA4 ? 11906 : 12240;
   const pageHeight = isA4 ? 16838 : 15840;
-  const marginL = 1247; // ~22mm
+  const marginL = 1814; // ~32mm (+1 cm left binding margin)
   const marginR = 1134; // ~20mm
   const contentW = pageWidth - marginL - marginR;
 
@@ -1248,7 +1293,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
     docChildren.push(
       makeBodyParagraph(
         'A continuación, se presenta el cálculo según el estándar técnico Esval OC-03.',
-        { after: 100 }
+        { after: 100, keepNext: true }
       )
     );
 
@@ -1305,6 +1350,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
       new Paragraph({
         alignment: AlignmentType.JUSTIFIED,
         spacing: { before: 0, after: 100, line: 250 },
+        keepNext: true,
         children: [
           new TextRun({ text: 'Se contempla la instalación de ', font: FONT, size: 19 }),
           new TextRun({
@@ -1410,7 +1456,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
             ? 'supera el cálculo realizado en base al número de usuarios.'
             : 'NO supera el cálculo requerido; ajustar capacidad del equipo.'
         }`,
-        { after: 80 }
+        { after: 80, keepNext: true }
       )
     );
 
@@ -1535,7 +1581,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
     docChildren.push(
       makeBodyParagraph(
         'Para el dimensionamiento se considera la situación más desfavorable que es que el 100% de la dotación sea dirigida a la cámara de contacto.',
-        { after: 80 }
+        { after: 80, keepNext: true }
       )
     );
 
@@ -1625,7 +1671,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
       )
     );
 
-    docChildren.push(makeBodyParagraph('MÉTODO:', { after: 40, size: 18 }));
+    docChildren.push(makeBodyParagraph('MÉTODO:', { after: 30, size: 18, keepNext: true }));
     const metodo = [
       '1. Se realiza una calicata con la profundidad media estimada del sistema de infiltración. En el fondo, se excava un cuadrado de 0,30 x 0,30 x 0,30 m.',
       '2. Se llena con agua hasta una altura de 15 cm y se marca dicho nivel.',
@@ -1635,7 +1681,9 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
       '6. Con ese tiempo se consulta la tabla de absorción y, según la curva del gráfico de tiempo de absorción, se determina el valor correspondiente al caso analizado.',
     ];
     for (const m of metodo) {
-      docChildren.push(makeBodyParagraph(m, { after: 35, leftIndent: 320, size: 18 }));
+      docChildren.push(
+        makeBodyParagraph(m, { after: 25, leftIndent: 320, size: 17, keepNext: true })
+      );
     }
 
     const curvePng = renderAbsorptionCurvePng(calc.infiltracion.promedioMinutos);
@@ -1643,12 +1691,12 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
       docChildren.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          spacing: { before: 100, after: 120 },
+          spacing: { before: 70, after: 100 },
           children: [
             new ImageRun({
               type: 'png',
               data: curvePng,
-              transformation: { width: 440, height: 220 },
+              transformation: { width: 390, height: 178 },
             }),
           ],
         })
@@ -1668,7 +1716,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
     docChildren.push(
       makeBodyParagraph(
         'Tendrán las dimensiones indicadas en los planos según el dimensionamiento a continuación:',
-        { after: 80 }
+        { after: 80, keepNext: true }
       )
     );
 
@@ -1911,6 +1959,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0 },
+      keepNext: Boolean(qrBytes && qrBytes.length > 0),
       children: [
         new TextRun({
           text: (project.proyectistaTitulo || 'PROYECTISTA').toUpperCase(),
@@ -1945,6 +1994,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0 },
+      keepNext: Boolean(qrBytes && qrBytes.length > 0),
       children: [
         new TextRun({
           text: 'PROPIETARIO',
@@ -1964,6 +2014,7 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
       borders: NO_TABLE_BORDERS,
       rows: [
         new TableRow({
+          cantSplit: true,
           children: [
             new TableCell({
               width: { size: halfW, type: WidthType.DXA },
@@ -1986,7 +2037,8 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
     docChildren.push(
       new Paragraph({
         alignment: AlignmentType.RIGHT,
-        spacing: { before: 260, after: 30 },
+        spacing: { before: 220, after: 30 },
+        keepNext: true,
         children: [
           new TextRun({
             text: 'Datos de contacto',
@@ -2020,8 +2072,8 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
               height: pageHeight,
             },
             margin: {
-              top: 1450,
-              bottom: 1200,
+              top: 1850,
+              bottom: 1180,
               left: marginL,
               right: marginR,
               header: 620,

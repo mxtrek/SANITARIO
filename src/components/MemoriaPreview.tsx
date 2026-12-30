@@ -45,10 +45,10 @@ function PageFrame({ project, pageNumber, totalPages, children }: PageFrameProps
   return (
     <div
       style={paperStyle}
-      className="pdf-paper mx-auto flex flex-col justify-between px-[72px] py-[44px] text-[12px]"
+      className="pdf-paper mx-auto flex flex-col justify-between pl-[110px] pr-[72px] py-[44px] text-[12px]"
     >
       {/* Header matching PLANTILLA_MEMORIA */}
-      <div className="flex items-start justify-between gap-6 mb-7">
+      <div className="flex items-start justify-between gap-6 mb-11">
         <RedLogoBox
           texto={project.logoTexto}
           imageDataUrl={project.logoImageDataUrl}
@@ -446,30 +446,38 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
     </React.Fragment>
   );
 
-  // Unified 5-column table matching user's attached spreadsheets (Desgrasadoras & Cortadora de Jabón)
+  // Unified 5-column table (Desgrasadoras & Cortadora de Jabón) with adaptive compact fit
   const renderCamaraUnifiedTable = (
     keyId: string,
     title: string,
     cam: ProjectData['desgrasadoras'][number] | ProjectData['cortadoraJabon'],
-    res: typeof calc.cortadoraJabonCalc
+    res: typeof calc.cortadoraJabonCalc,
+    compact = false
   ) => {
     const diasRed = Math.max(1, Math.floor(res.frecuenciaDias));
     const factorVol = fmtNum(cam.minutosRetencion / 1000, 2);
     const rightBlankSpan = 2 + cam.artefactos.length;
 
     return (
-      <div key={keyId} className="max-w-[560px] mx-auto my-3">
-        <table className="text-[10.5px] text-center table-fixed w-full">
+      <div
+        key={keyId}
+        className={`${compact ? 'max-w-[430px] my-1.5' : 'max-w-[455px] my-2.5'} mx-auto`}
+      >
+        <table
+          className={`${
+            compact ? 'text-[9.3px] leading-tight' : 'text-[10px]'
+          } text-center table-fixed w-full`}
+        >
           <colgroup>
-            <col className="w-[18%]" />
-            <col className="w-[18%]" />
-            <col className="w-[18%]" />
-            <col className="w-[20%]" />
-            <col className="w-[26%]" />
+            <col className="w-[17%]" />
+            <col className="w-[15%]" />
+            <col className="w-[17%]" />
+            <col className="w-[22%]" />
+            <col className="w-[29%]" />
           </colgroup>
           <thead>
             <tr>
-              <th colSpan={5} className="text-[12.5px] font-bold py-1">
+              <th colSpan={5} className={`${compact ? 'text-[10.5px] py-0.5' : 'text-[11.5px] py-1'} font-bold`}>
                 {title}
               </th>
             </tr>
@@ -511,7 +519,7 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
               <td>0,00006*C*Q*J</td>
             </tr>
             <tr>
-              <td className="text-[9.5px]">
+              <td className={compact ? 'text-[8.5px]' : 'text-[9px]'}>
                 J={cam.duracionJornada} hr y C={cam.concentracionGrasas} mg/lt
               </td>
             </tr>
@@ -523,7 +531,7 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
               <td>QMC/R</td>
             </tr>
             <tr>
-              <td colSpan={2} className="font-bold text-[9.5px]">
+              <td colSpan={2} className={`font-bold ${compact ? 'text-[8.5px]' : 'text-[9px]'}`}>
                 FRECUENCIA DE LIMPIEZA CADA {diasRed} DIAS
               </td>
             </tr>
@@ -539,18 +547,18 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
                 DIMENSIONES
               </td>
             </tr>
-            <tr className="bg-[#FFF200]">
+            <tr>
               <td className="font-bold">Volumen</td>
               <td>Ancho</td>
               <td>Largo</td>
               <td>Prof. Liquido</td>
-              <td className="text-[9.5px] leading-tight">
+              <td className={`${compact ? 'text-[8.5px]' : 'text-[9px]'} leading-tight`}>
                 Prof. Min. Cámara
                 <br />
                 (Prof. Liq. *1,2)
               </td>
             </tr>
-            <tr className="bg-[#FFF200]">
+            <tr>
               <td className="font-bold">{fmtNum(res.volumenProyectadoM3, 2)} m3</td>
               <td>{fmtNum(cam.ancho, 2)} m</td>
               <td>{fmtNum(cam.largo, 2)} m</td>
@@ -563,20 +571,35 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
     );
   };
 
-  // DESGRASADORAS page (compact tables fit cleanly together)
+  // Adaptive page packer for all calculation & closing sections so no page is left sparsely used
+  interface FlowBlock {
+    key: string;
+    normalH: number;
+    compactH: number;
+    render: (compact: boolean) => React.ReactNode;
+  }
+
+  const flowBlocks: FlowBlock[] = [];
+
   if (calc.sections.desgrasadoras !== null) {
-    pages.push(
-      <React.Fragment key="desgrasadoras-sec">
-        <div className="space-y-2 mb-3">
+    const dgCount = project.desgrasadoras.length;
+    const normalH = 140 + dgCount * 275;
+    const compactH = Math.round(normalH * 0.84);
+    flowBlocks.push({
+      key: 'desgrasadoras',
+      normalH,
+      compactH,
+      render: (compact) => (
+        <div key="desgrasadoras-sec" className={compact ? 'space-y-1.5' : 'space-y-2'}>
           <h2 className="font-bold text-[12.5px]">
             {calc.sections.desgrasadoras}.&nbsp;&nbsp;&nbsp;CÁMARAS DESGRASADORAS
           </h2>
-          <p className="leading-[1.35]">
+          <p className="leading-[1.32]">
             Se contempla la instalación de{' '}
             <strong>
-              {project.desgrasadoras.length === 1
+              {dgCount === 1
                 ? 'UNA CÁMARA DESGRASADORA:'
-                : `${project.desgrasadoras.length} CÁMARAS DESGRASADORAS:`}
+                : `${dgCount} CÁMARAS DESGRASADORAS:`}
             </strong>
           </p>
           <div className="space-y-1 text-[11.5px]">
@@ -594,63 +617,66 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
           <p className="text-[11.5px]">
             A continuación, se presenta el cálculo según el estándar técnico Esval OC-03.
           </p>
-        </div>
 
-        <div className="space-y-4">
-          {project.desgrasadoras.map((dg) => {
-            const titleSuffix = dg.recinto.trim() ? ` - ${dg.recinto.trim().toUpperCase()}` : '';
-            return renderCamaraUnifiedTable(
-              dg.id,
-              `CALCULO PARA DESGRASADORA N°${dg.numero}${titleSuffix}`,
-              dg,
-              calc.desgrasadorasCalc[dg.id]
-            );
-          })}
-        </div>
+          <div className={compact ? 'space-y-2' : 'space-y-3'}>
+            {project.desgrasadoras.map((dg) => {
+              const titleSuffix = dg.recinto.trim() ? ` - ${dg.recinto.trim().toUpperCase()}` : '';
+              return renderCamaraUnifiedTable(
+                dg.id,
+                `CALCULO PARA DESGRASADORA N°${dg.numero}${titleSuffix}`,
+                dg,
+                calc.desgrasadorasCalc[dg.id],
+                compact || dgCount >= 2
+              );
+            })}
+          </div>
 
-        <div className="pt-2 text-[11.5px]">
-          <div className="font-bold mb-1">CONCLUSIONES</div>
-          <ol className="list-decimal pl-5 space-y-0.5">
-            <li>
-              Los volúmenes proyectados{' '}
-              {project.desgrasadoras.every((d) => calc.desgrasadorasCalc[d.id]?.cumpleVolumen)
-                ? 'son mayores o iguales que los requeridos para 30 minutos de retención, por lo cual cumplen.'
-                : 'NO alcanzan el mínimo requerido; revisar.'}
-            </li>
-            <li>
-              Las profundidades mínimas de cámara corresponden a 1,2 veces la altura del líquido proyectado.
-            </li>
-            <li>
-              La frecuencia de limpieza recomendada es cada{' '}
-              {Math.max(
-                1,
-                Math.floor(
-                  Math.min(
-                    ...project.desgrasadoras.map(
-                      (d) => calc.desgrasadorasCalc[d.id]?.frecuenciaDias ?? 1
+          <div className="pt-1 text-[11px]">
+            <div className="font-bold mb-0.5">CONCLUSIONES</div>
+            <ol className="list-decimal pl-5 space-y-0.5">
+              <li>
+                Los volúmenes proyectados{' '}
+                {project.desgrasadoras.every((d) => calc.desgrasadorasCalc[d.id]?.cumpleVolumen)
+                  ? 'son mayores o iguales que los requeridos para 30 minutos de retención, por lo cual cumplen.'
+                  : 'NO alcanzan el mínimo requerido; revisar.'}
+              </li>
+              <li>
+                Las profundidades mínimas de cámara corresponden a 1,2 veces la altura del líquido proyectado.
+              </li>
+              <li>
+                La frecuencia de limpieza recomendada es cada{' '}
+                {Math.max(
+                  1,
+                  Math.floor(
+                    Math.min(
+                      ...project.desgrasadoras.map(
+                        (d) => calc.desgrasadorasCalc[d.id]?.frecuenciaDias ?? 1
+                      )
                     )
                   )
-                )
-              )}{' '}
-              días.
-            </li>
-          </ol>
+                )}{' '}
+                días.
+              </li>
+            </ol>
+          </div>
         </div>
-      </React.Fragment>
-    );
+      ),
+    });
   }
 
-  // CORTADORA DE JABÓN page
   if (calc.sections.cortadoraJabon !== null) {
     const cj = project.cortadoraJabon;
     const cjTitleSuffix = cj.recinto.trim() ? ` - ${cj.recinto.trim().toUpperCase()}` : '';
-    pages.push(
-      <React.Fragment key="cj">
-        <div className="space-y-2 mb-3">
+    flowBlocks.push({
+      key: 'cortadora-jabon',
+      normalH: 390,
+      compactH: 330,
+      render: (compact) => (
+        <div key="cj-sec" className={compact ? 'space-y-1.5' : 'space-y-2'}>
           <h2 className="font-bold text-[12.5px]">
             {calc.sections.cortadoraJabon}.&nbsp;&nbsp;&nbsp;CÁMARA CORTADORA DE JABÓN
           </h2>
-          <p className="leading-[1.35]">
+          <p className="leading-[1.32] text-[11.5px]">
             Se contempla la instalación de{' '}
             <strong>
               UNA CÁMARA CORTADORA DE JABÓN CON UN VOLUMEN ÚTIL DE{' '}
@@ -659,236 +685,250 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
             ({fmtNum(cj.ancho, 2)} × {fmtNum(cj.largo, 2)} × {fmtNum(cj.profLiquido, 2)} m); esta cámara servirá al recinto{' '}
             <strong>{cj.recinto.toUpperCase()}</strong>. A continuación, se presenta el cálculo según el estándar técnico Esval OC-03.
           </p>
-        </div>
 
-        {renderCamaraUnifiedTable(
-          'cortadora-jabon',
-          `CALCULO PARA CORTADORA DE JABON${cjTitleSuffix}`,
-          cj,
-          calc.cortadoraJabonCalc
-        )}
+          {renderCamaraUnifiedTable(
+            'cortadora-jabon',
+            `CALCULO PARA CORTADORA DE JABON${cjTitleSuffix}`,
+            cj,
+            calc.cortadoraJabonCalc,
+            compact
+          )}
 
-        <div className="pt-3 text-[11.5px]">
-          <div className="font-bold mb-1">CONCLUSIONES</div>
-          <ol className="list-decimal pl-5 space-y-0.5">
-            <li>
-              El volumen proyectado{' '}
-              {calc.cortadoraJabonCalc.cumpleVolumen
-                ? 'es mayor o igual que el requerido para 30 minutos de retención, por lo cual cumple.'
-                : 'es menor al requerido; revisar.'}
-            </li>
-            <li>
-              La profundidad mínima de cámara corresponde a 1,2 veces la altura del líquido proyectado ({fmtNum(calc.cortadoraJabonCalc.profMinimaM, 2)} m).
-            </li>
-            <li>
-              La frecuencia de limpieza recomendada es cada{' '}
-              {Math.max(1, Math.floor(calc.cortadoraJabonCalc.frecuenciaDias))} días.
-            </li>
-          </ol>
+          <div className="pt-1 text-[11px]">
+            <div className="font-bold mb-0.5">CONCLUSIONES</div>
+            <ol className="list-decimal pl-5 space-y-0.5">
+              <li>
+                El volumen proyectado{' '}
+                {calc.cortadoraJabonCalc.cumpleVolumen
+                  ? 'es mayor o igual que el requerido para 30 minutos de retención, por lo cual cumple.'
+                  : 'es menor al requerido; revisar.'}
+              </li>
+              <li>
+                La profundidad mínima de cámara corresponde a 1,2 veces la altura del líquido proyectado ({fmtNum(calc.cortadoraJabonCalc.profMinimaM, 2)} m).
+              </li>
+              <li>
+                La frecuencia de limpieza recomendada es cada{' '}
+                {Math.max(1, Math.floor(calc.cortadoraJabonCalc.frecuenciaDias))} días.
+              </li>
+            </ol>
+          </div>
         </div>
-      </React.Fragment>
-    );
+      ),
+    });
   }
 
-  // TRATAMIENTO + CONTACTO + INFILTRACIÓN
-  const hasPostSection =
-    calc.sections.tratamiento !== null ||
-    calc.sections.camaraContacto !== null ||
-    calc.sections.pruebaInfiltracion !== null;
-
-  if (hasPostSection) {
+  if (calc.sections.tratamiento !== null) {
     const isPlanta = project.tipoTratamiento === 'planta_prefabricada';
     const tituloTrat = isPlanta ? 'PLANTA DE TRATAMIENTO' : 'FOSA SÉPTICA';
-    pages.push(
-      <React.Fragment key="trat-inf">
-        {calc.sections.tratamiento !== null && (
-          <div className="space-y-3">
-            <h2 className="font-bold text-[12.5px]">
-              {calc.sections.tratamiento}.&nbsp;&nbsp;&nbsp;{tituloTrat}
-            </h2>
-            <p className="leading-[1.35]">
-              Se dispondrá de{' '}
-              <strong>
-                {isPlanta ? 'una PLANTA DE TRATAMIENTO COMPACTA' : 'una FOSA SÉPTICA'} &ldquo;
-                {project.modeloTratamiento.toUpperCase()}&rdquo;
-              </strong>
-              , de {fmtInt(project.volumenUtilDisponibleLitros)} L útiles, la que deberá limpiarse{' '}
-              {project.frecuenciaLimpiezaTratamiento}.
-            </p>
-            <p>
-              El volumen útil{' '}
-              {calc.tratamiento.cumple
-                ? 'supera el cálculo realizado en base al número de usuarios.'
-                : 'NO supera el cálculo realizado; revisar capacidad del equipo.'}
-            </p>
+    const hasDesc = isPlanta && Boolean(project.sistemaTratamientoDescripcion.trim());
+    flowBlocks.push({
+      key: 'tratamiento',
+      normalH: hasDesc ? 335 : 280,
+      compactH: hasDesc ? 285 : 240,
+      render: (compact) => (
+        <div key="tratamiento-sec" className={compact ? 'space-y-2' : 'space-y-2.5'}>
+          <h2 className="font-bold text-[12.5px]">
+            {calc.sections.tratamiento}.&nbsp;&nbsp;&nbsp;{tituloTrat}
+          </h2>
+          <p className="leading-[1.32]">
+            Se dispondrá de{' '}
+            <strong>
+              {isPlanta ? 'una PLANTA DE TRATAMIENTO COMPACTA' : 'una FOSA SÉPTICA'} &ldquo;
+              {project.modeloTratamiento.toUpperCase()}&rdquo;
+            </strong>
+            , de {fmtInt(project.volumenUtilDisponibleLitros)} L útiles, la que deberá limpiarse{' '}
+            {project.frecuenciaLimpiezaTratamiento}.
+          </p>
+          <p className="leading-[1.32]">
+            El volumen útil{' '}
+            {calc.tratamiento.cumple
+              ? 'supera el cálculo realizado en base al número de usuarios.'
+              : 'NO supera el cálculo realizado; revisar capacidad del equipo.'}
+          </p>
 
-            <div className="max-w-[340px] mx-auto">
-              <table className="text-[11px]">
-                <thead>
-                  <tr>
-                    <th colSpan={2} className="text-center">
-                      MEMORIA DE CÁLCULO {(project.tipoInstalacionTexto || 'VIVIENDA').toUpperCase()}
-                    </th>
-                  </tr>
-                  <tr>
-                    <th colSpan={2} className="text-center">
-                      {tituloTrat} {project.modeloTratamiento.toUpperCase()}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="font-bold">
-                    <td>N° {project.etiquetaUsuarios.toUpperCase()}</td>
-                    <td className="text-center">{fmtInt(project.numeroUsuarios)}</td>
-                  </tr>
-                  <tr>
-                    <td>DOTACIÓN</td>
-                    <td className="text-center">{fmtInt(project.dotacion)} LT/HAB/DIA</td>
-                  </tr>
-                  <tr>
-                    <td>CONSUMO TOTAL</td>
-                    <td className="text-center">{fmtInt(calc.tratamiento.consumoTotalLitros)} LT</td>
-                  </tr>
-                  <tr>
-                    <td>{project.porcentajeLodos}% LODOS</td>
-                    <td className="text-center">{fmtInt(calc.tratamiento.volumenLodosLitros)} LT</td>
-                  </tr>
-                  <tr>
-                    <td>VOLUMEN UTIL NECESARIO</td>
-                    <td className="text-center">
-                      {fmtInt(calc.tratamiento.volumenUtilNecesarioLitros)} LT
-                    </td>
-                  </tr>
-                  <tr className="font-bold">
-                    <td>VOLUMEN UTIL NECESARIO</td>
-                    <td className="text-center">
-                      {fmtNum(calc.tratamiento.volumenUtilNecesarioM3, 2)} M3
-                    </td>
-                  </tr>
-                  <tr className="font-bold">
-                    <td>VOLUMEN UTIL DISPONIBLE</td>
-                    <td className="text-center">
-                      {fmtNum(calc.tratamiento.volumenUtilDisponibleM3, 2)} M3
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {isPlanta && project.sistemaTratamientoDescripcion && (
-              <p className="text-[11.5px] leading-[1.35]">
-                Los detalles técnicos del funcionamiento de {project.modeloTratamiento.toUpperCase()} y de la calidad del efluente se exponen en un documento adjunto entregado por el fabricante. {project.sistemaTratamientoDescripcion}
-              </p>
-            )}
+          <div className={`${compact ? 'max-w-[325px]' : 'max-w-[340px]'} mx-auto`}>
+            <table className={compact ? 'text-[10px]' : 'text-[11px]'}>
+              <thead>
+                <tr>
+                  <th colSpan={2} className="text-center">
+                    MEMORIA DE CÁLCULO {(project.tipoInstalacionTexto || 'VIVIENDA').toUpperCase()}
+                  </th>
+                </tr>
+                <tr>
+                  <th colSpan={2} className="text-center">
+                    {tituloTrat} {project.modeloTratamiento.toUpperCase()}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="font-bold">
+                  <td>N° {project.etiquetaUsuarios.toUpperCase()}</td>
+                  <td className="text-center">{fmtInt(project.numeroUsuarios)}</td>
+                </tr>
+                <tr>
+                  <td>DOTACIÓN</td>
+                  <td className="text-center">{fmtInt(project.dotacion)} LT/HAB/DIA</td>
+                </tr>
+                <tr>
+                  <td>CONSUMO TOTAL</td>
+                  <td className="text-center">{fmtInt(calc.tratamiento.consumoTotalLitros)} LT</td>
+                </tr>
+                <tr>
+                  <td>{project.porcentajeLodos}% LODOS</td>
+                  <td className="text-center">{fmtInt(calc.tratamiento.volumenLodosLitros)} LT</td>
+                </tr>
+                <tr>
+                  <td>VOLUMEN UTIL NECESARIO</td>
+                  <td className="text-center">
+                    {fmtInt(calc.tratamiento.volumenUtilNecesarioLitros)} LT
+                  </td>
+                </tr>
+                <tr className="font-bold">
+                  <td>VOLUMEN UTIL NECESARIO</td>
+                  <td className="text-center">
+                    {fmtNum(calc.tratamiento.volumenUtilNecesarioM3, 2)} M3
+                  </td>
+                </tr>
+                <tr className="font-bold">
+                  <td>VOLUMEN UTIL DISPONIBLE</td>
+                  <td className="text-center">
+                    {fmtNum(calc.tratamiento.volumenUtilDisponibleM3, 2)} M3
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-        )}
 
-        {calc.sections.camaraContacto !== null && (
-          <div className="space-y-2.5 pt-2">
-            <h2 className="font-bold text-[12.5px]">
-              {calc.sections.camaraContacto}.&nbsp;&nbsp;&nbsp;CÁLCULO DE CÁMARA DE CONTACTO
-            </h2>
-            <p>
-              Para el dimensionamiento se considera la situación más desfavorable que es que el 100% de la dotación sea dirigida a la cámara de contacto.
+          {hasDesc && (
+            <p className="text-[11.5px] leading-[1.32]">
+              Los detalles técnicos del funcionamiento de {project.modeloTratamiento.toUpperCase()} y de la calidad del efluente se exponen en un documento adjunto entregado por el fabricante. {project.sistemaTratamientoDescripcion}
             </p>
-            <div className="max-w-[340px] mx-auto">
-              <table className="text-[11px]">
-                <thead>
-                  <tr>
-                    <th colSpan={3} className="text-center">
-                      CÁMARA DE CONTACTO
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>VOLUMEN AGUAS SERVIDAS</td>
-                    <td className="text-center">{fmtInt(calc.camaraContacto.volumenDiaLitros)}</td>
-                    <td>LT/DIA</td>
-                  </tr>
-                  <tr>
-                    <td>VOLUMEN AGUAS SERVIDAS</td>
-                    <td className="text-center">{fmtNum(calc.camaraContacto.volumenMinLitros, 2)}</td>
-                    <td>LT/MIN</td>
-                  </tr>
-                  <tr className="font-bold">
-                    <td>RETENCION MINIMA</td>
-                    <td className="text-center">{calc.camaraContacto.retencionMin}</td>
-                    <td>MIN</td>
-                  </tr>
-                  <tr className="font-bold">
-                    <td>VOLUMEN MINIMO</td>
-                    <td className="text-center">
-                      {fmtNum(calc.camaraContacto.volumenMinimoLitros, 1)}
-                    </td>
-                    <td>LT</td>
-                  </tr>
-                  <tr>
-                    <td>VOLUMEN PROYECTADO</td>
-                    <td className="text-center">
-                      {fmtInt(calc.camaraContacto.volumenProyectadoLitros)}
-                    </td>
-                    <td>LT</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {calc.sections.pruebaInfiltracion !== null && (
-          <div className="space-y-2 pt-2">
-            <h2 className="font-bold text-[12.5px]">
-              {calc.sections.pruebaInfiltracion}.&nbsp;&nbsp;&nbsp;PRUEBA DE INFILTRACIÓN
-            </h2>
-            <p className="text-[11.5px] leading-[1.35]">
-              Se realizó una prueba de infiltración con {project.calicatasMinutos.length} calicata(s) en el sector destinado a infiltración. La prueba arrojó un tiempo promedio de{' '}
-              <strong>
-                {fmtNum(
-                  calc.infiltracion.promedioMinutos,
-                  project.calicatasMinutos.length > 1 ? 1 : 0
-                )}{' '}
-                minutos
-              </strong>
-              , lo que corresponde a un índice K5 de{' '}
-              <strong>
-                {project.tipoInfiltracion === 'pozo'
-                  ? `${calc.pozo.tasaInfiltracion} L/m2/día (pozo)`
-                  : project.tipoInfiltracion === 'dren'
-                  ? `${calc.dren.tasaInfiltracion} L/m2/día (dren)`
-                  : `${calc.dren.tasaInfiltracion} L/m2/día (dren) y ${calc.pozo.tasaInfiltracion} L/m2/día (pozo)`}
-              </strong>
-              , según la tabla anexa.
-            </p>
-            <div className="text-[11px] leading-[1.32]">
-              <div className="mb-0.5">MÉTODO:</div>
-              <ol className="list-decimal pl-7 space-y-0.5">
-                <li>Se realiza una calicata con la profundidad media estimada del sistema. En el fondo, se excava un cuadrado de 0,30 x 0,30 x 0,30 m.</li>
-                <li>Se llena con agua hasta una altura de 15 cm y se marca dicho nivel.</li>
-                <li>Se espera que el terreno absorba el agua completamente.</li>
-                <li>Se vuelve a llenar con agua hasta la altura de 15 cm.</li>
-                <li>Se toma el tiempo de absorción en bajar 2,5 cm de la marca de los 15 cm.</li>
-                <li>Con ese tiempo se consulta la tabla de absorción y curva adjunta para determinar el valor correspondiente.</li>
-              </ol>
-            </div>
-            <div className="max-w-[440px] mx-auto pt-1">
-              <AbsorptionCurveSvg
-                measuredMinutes={calc.infiltracion.promedioMinutos}
-                mode={project.tipoInfiltracion === 'ninguno' ? 'ambos' : project.tipoInfiltracion}
-                compact
-              />
-            </div>
-          </div>
-        )}
-      </React.Fragment>
-    );
+          )}
+        </div>
+      ),
+    });
   }
 
-  // FINAL PAGE: Dren / Pozo + Conclusiones + Notas + Firmas + QR
-  pages.push(
-    <React.Fragment key="final">
-      {calc.sections.infiltracionFinal !== null && (
-        <div className="space-y-3">
+  if (calc.sections.camaraContacto !== null) {
+    flowBlocks.push({
+      key: 'camara-contacto',
+      normalH: 225,
+      compactH: 190,
+      render: (compact) => (
+        <div key="camara-contacto-sec" className={compact ? 'space-y-1.5' : 'space-y-2'}>
+          <h2 className="font-bold text-[12.5px]">
+            {calc.sections.camaraContacto}.&nbsp;&nbsp;&nbsp;CÁLCULO DE CÁMARA DE CONTACTO
+          </h2>
+          <p className="leading-[1.32]">
+            Para el dimensionamiento se considera la situación más desfavorable que es que el 100% de la dotación sea dirigida a la cámara de contacto.
+          </p>
+          <div className={`${compact ? 'max-w-[325px]' : 'max-w-[340px]'} mx-auto`}>
+            <table className={compact ? 'text-[10px]' : 'text-[11px]'}>
+              <thead>
+                <tr>
+                  <th colSpan={3} className="text-center">
+                    CÁMARA DE CONTACTO
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>VOLUMEN AGUAS SERVIDAS</td>
+                  <td className="text-center">{fmtInt(calc.camaraContacto.volumenDiaLitros)}</td>
+                  <td>LT/DIA</td>
+                </tr>
+                <tr>
+                  <td>VOLUMEN AGUAS SERVIDAS</td>
+                  <td className="text-center">{fmtNum(calc.camaraContacto.volumenMinLitros, 2)}</td>
+                  <td>LT/MIN</td>
+                </tr>
+                <tr className="font-bold">
+                  <td>RETENCION MINIMA</td>
+                  <td className="text-center">{calc.camaraContacto.retencionMin}</td>
+                  <td>MIN</td>
+                </tr>
+                <tr className="font-bold">
+                  <td>VOLUMEN MINIMO</td>
+                  <td className="text-center">
+                    {fmtNum(calc.camaraContacto.volumenMinimoLitros, 1)}
+                  </td>
+                  <td>LT</td>
+                </tr>
+                <tr>
+                  <td>VOLUMEN PROYECTADO</td>
+                  <td className="text-center">
+                    {fmtInt(calc.camaraContacto.volumenProyectadoLitros)}
+                  </td>
+                  <td>LT</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ),
+    });
+  }
+
+  if (calc.sections.pruebaInfiltracion !== null) {
+    flowBlocks.push({
+      key: 'prueba-infiltracion',
+      normalH: 425,
+      compactH: 345,
+      render: (compact) => (
+        <div key="prueba-inf-sec" className={compact ? 'space-y-1.5' : 'space-y-2.5'}>
+          <h2 className="font-bold text-[12.5px]">
+            {calc.sections.pruebaInfiltracion}.&nbsp;&nbsp;&nbsp;PRUEBA DE INFILTRACIÓN
+          </h2>
+          <p className="text-[11.5px] leading-[1.32]">
+            Se realizó una prueba de infiltración con {project.calicatasMinutos.length} calicata(s) en el sector destinado a infiltración. La prueba arrojó un tiempo promedio de{' '}
+            <strong>
+              {fmtNum(
+                calc.infiltracion.promedioMinutos,
+                project.calicatasMinutos.length > 1 ? 1 : 0
+              )}{' '}
+              minutos
+            </strong>
+            , lo que corresponde a un índice K5 de{' '}
+            <strong>
+              {project.tipoInfiltracion === 'pozo'
+                ? `${calc.pozo.tasaInfiltracion} L/m2/día (pozo)`
+                : project.tipoInfiltracion === 'dren'
+                ? `${calc.dren.tasaInfiltracion} L/m2/día (dren)`
+                : `${calc.dren.tasaInfiltracion} L/m2/día (dren) y ${calc.pozo.tasaInfiltracion} L/m2/día (pozo)`}
+            </strong>
+            , según la tabla anexa.
+          </p>
+          <div className={`${compact ? 'text-[10.5px] leading-[1.26]' : 'text-[11px] leading-[1.32]'}`}>
+            <div className="mb-0.5 font-semibold">MÉTODO:</div>
+            <ol className={`list-decimal pl-7 ${compact ? 'space-y-0.5' : 'space-y-1'}`}>
+              <li>Se realiza una calicata con la profundidad media estimada del sistema. En el fondo, se excava un cuadrado de 0,30 x 0,30 x 0,30 m.</li>
+              <li>Se llena con agua hasta una altura de 15 cm y se marca dicho nivel.</li>
+              <li>Se espera que el terreno absorba el agua completamente.</li>
+              <li>Se vuelve a llenar con agua hasta la altura de 15 cm.</li>
+              <li>Se toma el tiempo de absorción en bajar 2,5 cm de la marca de los 15 cm.</li>
+              <li>Con ese tiempo se consulta la tabla de absorción y curva adjunta para determinar el valor correspondiente.</li>
+            </ol>
+          </div>
+          <div className={`${compact ? 'max-w-[345px] pt-1' : 'max-w-[430px] pt-2'} mx-auto`}>
+            <AbsorptionCurveSvg
+              measuredMinutes={calc.infiltracion.promedioMinutos}
+              mode={project.tipoInfiltracion === 'ninguno' ? 'ambos' : project.tipoInfiltracion}
+              compact
+            />
+          </div>
+        </div>
+      ),
+    });
+  }
+
+  if (calc.sections.infiltracionFinal !== null) {
+    const bothInf = project.tipoInfiltracion === 'ambos';
+    flowBlocks.push({
+      key: 'infiltracion-final',
+      normalH: bothInf ? 480 : 275,
+      compactH: bothInf ? 415 : 235,
+      render: (compact) => (
+        <div key="inf-final-sec" className={compact ? 'space-y-2' : 'space-y-2.5'}>
           <h2 className="font-bold text-[12.5px]">
             {calc.sections.infiltracionFinal}.&nbsp;&nbsp;&nbsp;
             {project.tipoInfiltracion === 'dren'
@@ -900,8 +940,8 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
           <p>Tendrán las dimensiones indicadas en los planos según el dimensionamiento a continuación:</p>
 
           {(project.tipoInfiltracion === 'dren' || project.tipoInfiltracion === 'ambos') && (
-            <div className="max-w-[360px] mx-auto space-y-2">
-              <table className="text-[11px]">
+            <div className={`${compact ? 'max-w-[340px]' : 'max-w-[360px]'} mx-auto space-y-1.5`}>
+              <table className={compact ? 'text-[10px]' : 'text-[11px]'}>
                 <thead>
                   <tr>
                     <th colSpan={2} className="text-center">
@@ -951,8 +991,8 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
           )}
 
           {(project.tipoInfiltracion === 'pozo' || project.tipoInfiltracion === 'ambos') && (
-            <div className="max-w-[360px] mx-auto pt-2">
-              <table className="text-[11px]">
+            <div className={`${compact ? 'max-w-[340px]' : 'max-w-[360px]'} mx-auto pt-1`}>
+              <table className={compact ? 'text-[10px]' : 'text-[11px]'}>
                 <thead>
                   <tr>
                     <th colSpan={2} className="text-center">
@@ -994,68 +1034,114 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
             </div>
           )}
         </div>
-      )}
+      ),
+    });
+  }
 
-      <div className="pt-2">
-        <h2 className="font-bold text-[12.5px] mb-1.5">
-          {calc.sections.conclusiones}.&nbsp;&nbsp;&nbsp;CONCLUSIONES
-        </h2>
-        <p className="leading-[1.35]">
-          {project.conclusionesExtra.trim() ||
-            'La red propuesta cumple con los requerimientos establecidos en el RIDAA y con los criterios técnicos considerados en la presente memoria de cálculo.'}
-        </p>
-      </div>
+  const activeNotasList = project.notas.filter((n) => n.trim());
+  const cierreNormalH = 290 + activeNotasList.length * 26 + (qrUrl ? 120 : 0);
+  const cierreCompactH = Math.round(cierreNormalH * 0.85);
+  flowBlocks.push({
+    key: 'cierre',
+    normalH: cierreNormalH,
+    compactH: cierreCompactH,
+    render: (compact) => (
+      <div key="cierre-sec" className={compact ? 'space-y-2.5' : 'space-y-3.5'}>
+        <div>
+          <h2 className="font-bold text-[12.5px] mb-1">
+            {calc.sections.conclusiones}.&nbsp;&nbsp;&nbsp;CONCLUSIONES
+          </h2>
+          <p className="leading-[1.32]">
+            {project.conclusionesExtra.trim() ||
+              'La red propuesta cumple con los requerimientos establecidos en el RIDAA y con los criterios técnicos considerados en la presente memoria de cálculo.'}
+          </p>
+        </div>
 
-      <div className="pt-2">
-        <h2 className="font-bold text-[12.5px] mb-1.5">
-          {calc.sections.notas}.&nbsp;&nbsp;&nbsp;NOTAS
-        </h2>
-        <ol className="list-decimal pl-6 space-y-1 text-[11.5px]">
-          {project.notas
-            .filter((n) => n.trim())
-            .map((nota, idx) => (
+        <div>
+          <h2 className="font-bold text-[12.5px] mb-1">
+            {calc.sections.notas}.&nbsp;&nbsp;&nbsp;NOTAS
+          </h2>
+          <ol className={`list-decimal pl-6 ${compact ? 'space-y-0.5 text-[11px]' : 'space-y-1 text-[11.5px]'}`}>
+            {activeNotasList.map((nota, idx) => (
               <li key={idx}>{nota.trim()}</li>
             ))}
-        </ol>
-      </div>
+          </ol>
+        </div>
 
-      {/* Signatures */}
-      <div className="grid grid-cols-2 gap-12 pt-20 pb-8 text-center text-[11.5px] font-bold">
-        <div>
-          <div className="h-14 flex items-end justify-center pb-1">
-            {project.firmaImageDataUrl ? (
+        {/* Signatures */}
+        <div
+          className={`grid grid-cols-2 gap-10 ${
+            compact ? 'pt-8 pb-2' : 'pt-12 pb-4'
+          } text-center text-[11.5px] font-bold`}
+        >
+          <div>
+            <div className="h-14 flex items-end justify-center pb-1">
+              {project.firmaImageDataUrl ? (
+                <img
+                  src={project.firmaImageDataUrl}
+                  alt="Firma proyectista"
+                  className="max-h-14 object-contain"
+                />
+              ) : (
+                <div className="w-48 border-b border-neutral-500" />
+              )}
+            </div>
+            <div>{(project.proyectista || 'NOMBRE PROYECTISTA').toUpperCase()}</div>
+            <div>{(project.proyectistaTitulo || 'PROYECTISTA').toUpperCase()}</div>
+          </div>
+          <div>
+            <div className="h-14 flex items-end justify-center pb-1">
+              <div className="w-48 border-b border-neutral-500" />
+            </div>
+            <div>{(project.propietario || 'NOMBRE PROPIETARIO').toUpperCase()}</div>
+            <div>PROPIETARIO</div>
+          </div>
+        </div>
+
+        {/* QR code bottom right */}
+        {qrUrl && (
+          <div className={`flex justify-end ${compact ? 'pt-2' : 'pt-4'}`}>
+            <div className="text-center">
+              <div className="italic text-[11px] mb-1">Datos de contacto</div>
               <img
-                src={project.firmaImageDataUrl}
-                alt="Firma proyectista"
-                className="max-h-14 object-contain"
+                src={qrUrl}
+                alt="QR Datos de contacto"
+                className={compact ? 'w-[86px] h-[86px]' : 'w-[100px] h-[100px]'}
               />
-            ) : (
-              <div className="w-52 border-b border-neutral-500" />
-            )}
+            </div>
           </div>
-          <div>{(project.proyectista || 'NOMBRE PROYECTISTA').toUpperCase()}</div>
-          <div>{(project.proyectistaTitulo || 'PROYECTISTA').toUpperCase()}</div>
-        </div>
-        <div>
-          <div className="h-14 flex items-end justify-center pb-1">
-            <div className="w-52 border-b border-neutral-500" />
-          </div>
-          <div>{(project.propietario || 'NOMBRE PROPIETARIO').toUpperCase()}</div>
-          <div>PROPIETARIO</div>
-        </div>
+        )}
       </div>
+    ),
+  });
 
-      {/* QR code bottom right */}
-      {qrUrl && (
-        <div className="flex justify-end pt-6">
-          <div className="text-center">
-            <div className="italic text-[11px] mb-1">Datos de contacto</div>
-            <img src={qrUrl} alt="QR Datos de contacto" className="w-[108px] h-[108px]" />
-          </div>
-        </div>
-      )}
-    </React.Fragment>
-  );
+  // Pack flowBlocks into balanced pages based on Letter / A4 usable body height
+  const pageCapacity = project.formatoPapel === 'a4' ? 830 : 765;
+  let currentNodes: React.ReactNode[] = [];
+  let usedH = 0;
+
+  for (const block of flowBlocks) {
+    const gap = currentNodes.length > 0 ? 18 : 0;
+    if (currentNodes.length === 0) {
+      const needsCompact = block.normalH > pageCapacity;
+      currentNodes.push(block.render(needsCompact));
+      usedH = needsCompact ? block.compactH : block.normalH;
+    } else if (usedH + gap + block.normalH <= pageCapacity) {
+      currentNodes.push(block.render(false));
+      usedH += gap + block.normalH;
+    } else if (usedH + gap + block.compactH <= pageCapacity) {
+      currentNodes.push(block.render(true));
+      usedH += gap + block.compactH;
+    } else {
+      pages.push(<React.Fragment key={`flow-page-${pages.length}`}>{currentNodes}</React.Fragment>);
+      const needsCompact = block.normalH > pageCapacity;
+      currentNodes = [block.render(needsCompact)];
+      usedH = needsCompact ? block.compactH : block.normalH;
+    }
+  }
+  if (currentNodes.length > 0) {
+    pages.push(<React.Fragment key={`flow-page-${pages.length}`}>{currentNodes}</React.Fragment>);
+  }
 
   const totalPages = pages.length;
 

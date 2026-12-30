@@ -75,7 +75,7 @@ function drawHeaderAndFooter(
 ) {
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
-  const marginL = 22;
+  const marginL = 32;
   const marginR = 20;
 
   // Logo top-left
@@ -290,28 +290,70 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
 
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
-  const marginL = 22;
+  const marginL = 32;
   const marginR = 20;
   const contentW = pageW - marginL - marginR;
-  const topStart = 38;
-  const bottomLimit = pageH - 25;
+  const topStart = 44;
+  const bottomLimit = pageH - 24;
 
   let y = topStart;
 
   const ensureSpace = (needed: number) => {
-    if (y + needed > bottomLimit) {
+    if (y > topStart + 4 && y + needed > bottomLimit) {
       doc.addPage();
       y = topStart;
     }
   };
 
-  const addSectionHeading = (num: number, title: string, minAfter = 18) => {
-    ensureSpace(12 + minAfter);
+  /**
+   * Adaptive pagination helper:
+   * - Returns 1 if normalH fits comfortably on current page.
+   * - If remaining space is between minScale*normalH and normalH, returns a
+   *   proportional scale factor so tables/charts tighten gently while remaining
+   *   fully legible instead of jumping early and leaving sparse pages.
+   * - Otherwise moves cleanly to a new page at scale 1.
+   */
+  const calcFitScale = (normalH: number, minScale = 0.78): number => {
+    const rem = bottomLimit - y;
+    if (y <= topStart + 4) {
+      return rem >= normalH ? 1 : Math.max(minScale, Math.min(1, rem / normalH));
+    }
+    if (rem >= normalH) return 1;
+    if (rem >= normalH * minScale) {
+      return Math.max(minScale, Math.min(1, rem / normalH));
+    }
+    doc.addPage();
+    y = topStart;
+    return 1;
+  };
+
+  const scaledPad = (baseV: number, baseH: number, scale: number) => ({
+    top: Math.max(0.7, Number((baseV * scale).toFixed(2))),
+    right: Math.max(1.1, Number((baseH * Math.max(0.88, scale)).toFixed(2))),
+    bottom: Math.max(0.7, Number((baseV * scale).toFixed(2))),
+    left: Math.max(1.1, Number((baseH * Math.max(0.88, scale)).toFixed(2))),
+  });
+
+  const scaledFont = (basePt: number, scale: number, minPt = 7.1) =>
+    Math.max(minPt, Number((basePt - (1 - scale) * 3.2).toFixed(2)));
+
+  const centerTableMargins = (tableW: number) => {
+    const pad = Math.max(0, (contentW - tableW) / 2);
+    return {
+      left: marginL + pad,
+      right: marginR + pad,
+      top: topStart,
+      bottom: 24,
+    };
+  };
+
+  const addSectionHeading = (num: number, title: string, minAfter = 22) => {
+    ensureSpace(10 + minAfter);
     doc.setFont(pdfFont, 'bold');
     doc.setFontSize(10);
     doc.setTextColor(0, 0, 0);
     doc.text(`${num}.   ${title.toUpperCase()}`, marginL, y);
-    y += 7;
+    y += 6.5;
   };
 
   const addParagraph = (text: string, lineHeight = 4.3, afterGap = 5) => {
@@ -486,17 +528,19 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
       : `PARA ESTE PROYECTO SE CONSIDERAN ARTEFACTOS CLASES ${calc.clasesUsadas.join(' Y ')}.`;
 
   const tabla1Width = 112;
-  const tabla1SideMargin = (pageW - tabla1Width) / 2;
+  const tabla1EstHeight = 20 + calc.tabla1.length * 5.8;
+  const t1Scale = calcFitScale(Math.min(tabla1EstHeight, 130), 0.80);
 
   autoTable(doc, {
     startY: y,
     tableWidth: tabla1Width,
-    margin: { left: tabla1SideMargin, right: tabla1SideMargin, top: topStart, bottom: 25 },
+    margin: centerTableMargins(tabla1Width),
+    rowPageBreak: 'avoid',
     theme: 'grid',
     styles: {
       ...tableBaseStyles,
-      fontSize: 8.2,
-      cellPadding: { top: 1.2, right: 1.5, bottom: 1.2, left: 1.5 },
+      fontSize: scaledFont(8.2, t1Scale, 7.2),
+      cellPadding: scaledPad(1.2, 1.5, t1Scale),
     },
     headStyles,
     columnStyles: {
@@ -529,12 +573,13 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   y = (doc.lastAutoTable?.finalY ?? y + 40) + 6;
 
   // TABLA N°2 - CUADRO DE U.E.H
-  ensureSpace(40);
-  addParagraph('A continuación, se presenta la tabla con la U.E.H. total para las instalaciones proyectadas.', 4.3, 3);
+  const tabla2EstHeight = 30 + Math.max(1, calc.tabla2.length) * 5.8;
+  const t2Scale = calcFitScale(Math.min(tabla2EstHeight, 115), 0.80);
+  addParagraph('A continuación, se presenta la tabla con la U.E.H. total para las instalaciones proyectadas.', 4.2 * Math.max(0.92, t2Scale), 2.5);
 
   doc.setFont(pdfFont, 'normal');
   doc.setFontSize(8.5);
-  doc.text('TABLA N°2', pageW / 2, y, { align: 'center' });
+  doc.text('TABLA N°2', marginL + contentW / 2, y, { align: 'center' });
   y += 1.5;
 
   const t2FooterLabel =
@@ -542,11 +587,18 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
       ? `Artefactos son Clase ${calc.clasesUsadas[0]}`
       : `Clases ${calc.clasesUsadas.join(' / ')}`;
 
+  const tabla2Width = 104;
   autoTable(doc, {
     startY: y,
-    margin: { left: marginL + 32, right: marginR + 32, top: topStart, bottom: 25 },
+    tableWidth: tabla2Width,
+    margin: centerTableMargins(tabla2Width),
+    rowPageBreak: 'avoid',
     theme: 'grid',
-    styles: tableBaseStyles,
+    styles: {
+      ...tableBaseStyles,
+      fontSize: scaledFont(8.4, t2Scale, 7.3),
+      cellPadding: scaledPad(1.25, 2.0, t2Scale),
+    },
     headStyles,
     head: [
       [
@@ -585,27 +637,26 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   y = (doc.lastAutoTable?.finalY ?? y + 40) + 7;
 
   // TUBERÍAS
-  ensureSpace(32);
+  const t3SecScale = calcFitScale(122, 0.78);
   doc.setFont(pdfFont, 'bold');
   doc.setFontSize(9.2);
   doc.text('TUBERÍAS', marginL, y);
-  y += 5;
+  y += 4.8;
   addParagraph(
     'Los diámetros de las cañerías horizontales y verticales, así como las pendientes de las primeras, se han determinado de acuerdo con el RIDAA. Las pendientes consideradas corresponden a valores entre 3% y 15% para el caso de tuberías horizontales. Los diámetros, pendientes y niveles aparecen en los planos del proyecto.',
-    4.3,
-    3
+    4.2 * Math.max(0.92, t3SecScale),
+    2.5
   );
   addParagraph(
     'El ángulo suplementario que forman los ejes de los ramales será el más pequeño posible y en ningún caso mayor de 120°, salvo caída. En el caso de los artefactos con pendientes menores a 3%, esto se justifica técnicamente a partir de la siguiente tabla que entrega el RIDAA, donde se indica el número de U.E.H. posibles de descargar por una tubería de diámetro y pendiente fijos.',
-    4.3,
-    4
+    4.2 * Math.max(0.92, t3SecScale),
+    3.2
   );
 
   // TABLA N°3
   const show4 = project.incluirTabla3CuatroPorCiento;
   const colsT3 = show4 ? 5 : 4;
   const tabla3Width = show4 ? 116 : 104;
-  const tabla3SideMargin = (pageW - tabla3Width) / 2;
   const tabla3ColumnStyles: Record<number, { cellWidth: number }> = show4
     ? {
         0: { cellWidth: 40 },
@@ -621,15 +672,17 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
         3: { cellWidth: 20 },
       };
 
+  const t3Scale = calcFitScale(88, 0.78);
   autoTable(doc, {
     startY: y,
     tableWidth: tabla3Width,
-    margin: { left: tabla3SideMargin, right: tabla3SideMargin, top: topStart, bottom: 25 },
+    margin: centerTableMargins(tabla3Width),
+    rowPageBreak: 'avoid',
     theme: 'grid',
     styles: {
       ...tableBaseStyles,
-      fontSize: 7.8,
-      cellPadding: { top: 1.1, right: 1.4, bottom: 1.1, left: 1.4 },
+      fontSize: scaledFont(7.8, t3Scale, 7.0),
+      cellPadding: scaledPad(1.1, 1.4, t3Scale),
     },
     headStyles,
     columnStyles: tabla3ColumnStyles,
@@ -699,45 +752,47 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   }
 
   // Shared unified 5-column Esval OC-03 table (Desgrasadoras & Cortadora de Jabón)
-  const yellowFill: [number, number, number] = [255, 242, 0];
-  const camTableW = 148;
-  const camSideMargin = (pageW - camTableW) / 2;
+  const camTableW = 122;
 
   const drawCamaraUnifiedTable = (
     title: string,
     cam: ProjectData['desgrasadoras'][number] | ProjectData['cortadoraJabon'],
-    r: ReturnType<typeof calculateProject>['cortadoraJabonCalc']
+    r: ReturnType<typeof calculateProject>['cortadoraJabonCalc'],
+    forcedScale?: number
   ) => {
     const diasRed = Math.max(1, Math.floor(r.frecuenciaDias));
     const factorVol = fmtNum(cam.minutosRetencion / 1000, 2);
     const rightBlankSpan = 2 + cam.artefactos.length;
 
-    ensureSpace(78);
+    const estH = 68 + cam.artefactos.length * 5.2;
+    const sc = forcedScale ?? calcFitScale(estH, 0.78);
+    const subFs = scaledFont(7.1, sc, 6.7);
 
     autoTable(doc, {
       startY: y,
       tableWidth: camTableW,
-      margin: { left: camSideMargin, right: camSideMargin, top: topStart, bottom: 25 },
+      margin: centerTableMargins(camTableW),
+      rowPageBreak: 'avoid',
       theme: 'grid',
       styles: {
         ...tableBaseStyles,
-        fontSize: 8.2,
-        cellPadding: { top: 1.4, right: 1.8, bottom: 1.4, left: 1.8 },
+        fontSize: scaledFont(7.8, sc, 7.1),
+        cellPadding: scaledPad(1.2, 1.4, sc),
       },
       headStyles,
       columnStyles: {
-        0: { cellWidth: 27 },
-        1: { cellWidth: 26 },
-        2: { cellWidth: 26 },
-        3: { cellWidth: 30 },
-        4: { cellWidth: 39 },
+        0: { cellWidth: 20 },
+        1: { cellWidth: 19 },
+        2: { cellWidth: 20 },
+        3: { cellWidth: 27 },
+        4: { cellWidth: 36 },
       },
       head: [
         [
           {
             content: title,
             colSpan: 5,
-            styles: { fontStyle: 'bold', fontSize: 9.5, halign: 'center' },
+            styles: { fontStyle: 'bold', fontSize: scaledFont(9.0, sc, 8.2), halign: 'center' },
           },
         ],
       ],
@@ -781,7 +836,7 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
         [
           {
             content: `J=${cam.duracionJornada} hr y C=${cam.concentracionGrasas} mg/lt`,
-            styles: { fontSize: 7.5 },
+            styles: { fontSize: subFs },
           },
         ],
         [
@@ -798,7 +853,7 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
           {
             content: `FRECUENCIA DE LIMPIEZA CADA ${diasRed} DIAS`,
             colSpan: 2,
-            styles: { fontStyle: 'bold' as const, fontSize: 7.5 },
+            styles: { fontStyle: 'bold' as const, fontSize: subFs },
           },
         ],
         [
@@ -810,33 +865,35 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
           { content: 'DIMENSIONES', colSpan: 5, styles: { fontStyle: 'bold' as const } },
         ],
         [
-          { content: 'Volumen', styles: { fillColor: yellowFill, fontStyle: 'bold' as const } },
-          { content: 'Ancho', styles: { fillColor: yellowFill } },
-          { content: 'Largo', styles: { fillColor: yellowFill } },
-          { content: 'Prof. Liquido', styles: { fillColor: yellowFill } },
+          { content: 'Volumen', styles: { fontStyle: 'bold' as const } },
+          'Ancho',
+          'Largo',
+          'Prof. Liquido',
           {
             content: 'Prof. Min. Cámara\n(Prof. Liq. *1,2)',
-            styles: { fillColor: yellowFill, fontSize: 7.4 },
+            styles: { fontSize: subFs },
           },
         ],
         [
           {
             content: `${fmtNum(r.volumenProyectadoM3, 2)} m3`,
-            styles: { fillColor: yellowFill, fontStyle: 'bold' as const },
+            styles: { fontStyle: 'bold' as const },
           },
-          { content: `${fmtNum(cam.ancho, 2)} m`, styles: { fillColor: yellowFill } },
-          { content: `${fmtNum(cam.largo, 2)} m`, styles: { fillColor: yellowFill } },
-          { content: `${fmtNum(cam.profLiquido, 2)} m`, styles: { fillColor: yellowFill } },
-          { content: `${fmtNum(r.profMinimaM, 2)} m`, styles: { fillColor: yellowFill } },
+          `${fmtNum(cam.ancho, 2)} m`,
+          `${fmtNum(cam.largo, 2)} m`,
+          `${fmtNum(cam.profLiquido, 2)} m`,
+          `${fmtNum(r.profMinimaM, 2)} m`,
         ],
       ],
     });
-    y = (doc.lastAutoTable?.finalY ?? y + 60) + 6;
+    y = (doc.lastAutoTable?.finalY ?? y + 58) + (sc < 0.9 ? 4 : 5.5);
   };
 
   // ================= CÁMARAS DESGRASADORAS =================
   if (calc.sections.desgrasadoras !== null) {
-    addSectionHeading(calc.sections.desgrasadoras, 'CÁMARAS DESGRASADORAS');
+    const dgEst = 96 + (project.desgrasadoras.length > 1 ? 65 : 0);
+    const dgScale = calcFitScale(Math.min(dgEst, 145), 0.78);
+    addSectionHeading(calc.sections.desgrasadoras, 'CÁMARAS DESGRASADORAS', 30);
     const cantText =
       project.desgrasadoras.length === 1
         ? 'UNA CÁMARA DESGRASADORA:'
@@ -859,7 +916,8 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
       drawCamaraUnifiedTable(
         `CALCULO PARA DESGRASADORA N°${dg.numero}${titleSuffix}`,
         dg,
-        calc.desgrasadorasCalc[dg.id]
+        calc.desgrasadorasCalc[dg.id],
+        project.desgrasadoras.length === 1 ? dgScale : undefined
       );
     }
 
@@ -878,18 +936,18 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
           ? 'son mayores o iguales que los requeridos para 30 minutos de retención, por lo cual cumplen.'
           : 'NO cumplen el mínimo requerido; revisar dimensionamiento.'
       }`,
-      4.2,
+      4.1,
       1.2
     );
     addParagraph(
       '2. Las profundidades mínimas de cámara corresponden a 1,2 veces la altura del líquido proyectado.',
-      4.2,
+      4.1,
       1.2
     );
     addParagraph(
       `3. La frecuencia de limpieza recomendada es cada ${Math.max(1, Math.floor(minFreq))} días.`,
-      4.2,
-      5
+      4.1,
+      4.5
     );
   }
 
@@ -897,34 +955,36 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   if (calc.sections.cortadoraJabon !== null) {
     const cj = project.cortadoraJabon;
     const cjTitleSuffix = cj.recinto.trim() ? ` - ${cj.recinto.trim().toUpperCase()}` : '';
-    addSectionHeading(calc.sections.cortadoraJabon, 'CÁMARA CORTADORA DE JABÓN');
+    const cjScale = calcFitScale(106, 0.78);
+    addSectionHeading(calc.sections.cortadoraJabon, 'CÁMARA CORTADORA DE JABÓN', 28);
     addParagraph(
       `Se contempla la instalación de UNA CÁMARA CORTADORA DE JABÓN CON UN VOLUMEN ÚTIL DE ${fmtNum(
         calc.cortadoraJabonCalc.volumenProyectadoM3,
         2
       )} M³ (${fmtNum(cj.ancho, 2)} × ${fmtNum(cj.largo, 2)} × ${fmtNum(cj.profLiquido, 2)} m); esta cámara servirá al recinto ${cj.recinto.toUpperCase()}. A continuación, se presenta el cálculo según el estándar técnico Esval OC-03.`,
-      4.3,
-      4
+      4.2 * Math.max(0.92, cjScale),
+      3.5
     );
 
     drawCamaraUnifiedTable(
       `CALCULO PARA CORTADORA DE JABON${cjTitleSuffix}`,
       cj,
-      calc.cortadoraJabonCalc
+      calc.cortadoraJabonCalc,
+      cjScale
     );
 
     ensureSpace(22);
     doc.setFont(pdfFont, 'bold');
     doc.setFontSize(9.2);
     doc.text('CONCLUSIONES', marginL, y);
-    y += 5;
+    y += 4.8;
     addParagraph(
       `1. El volumen proyectado ${
         calc.cortadoraJabonCalc.cumpleVolumen
           ? 'es mayor o igual que el requerido para 30 minutos de retención, por lo cual cumple.'
           : 'es inferior al requerido; verificar dimensionamiento.'
       }`,
-      4.2,
+      4.1,
       1.2
     );
     addParagraph(
@@ -932,7 +992,7 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
         calc.cortadoraJabonCalc.profMinimaM,
         2
       )} m).`,
-      4.2,
+      4.1,
       1.2
     );
     addParagraph(
@@ -940,8 +1000,8 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
         1,
         Math.floor(calc.cortadoraJabonCalc.frecuenciaDias)
       )} días.`,
-      4.2,
-      5
+      4.1,
+      4.5
     );
   }
 
@@ -949,15 +1009,16 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   if (calc.sections.tratamiento !== null) {
     const isPlanta = project.tipoTratamiento === 'planta_prefabricada';
     const tituloTrat = isPlanta ? 'PLANTA DE TRATAMIENTO' : 'FOSA SÉPTICA';
-    addSectionHeading(calc.sections.tratamiento, tituloTrat);
+    const tratScale = calcFitScale(isPlanta ? 92 : 76, 0.78);
+    addSectionHeading(calc.sections.tratamiento, tituloTrat, 26);
     addParagraph(
       `Se dispondrá de ${
         isPlanta ? 'una PLANTA DE TRATAMIENTO COMPACTA' : 'una FOSA SÉPTICA'
       } "${project.modeloTratamiento.toUpperCase()}", de ${fmtInt(
         project.volumenUtilDisponibleLitros
       )} L útiles, la que deberá limpiarse ${project.frecuenciaLimpiezaTratamiento}.`,
-      4.3,
-      3
+      4.2 * Math.max(0.92, tratScale),
+      2.5
     );
     addParagraph(
       `El volumen útil ${
@@ -965,15 +1026,25 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
           ? 'supera el cálculo realizado en base al número de usuarios.'
           : 'NO supera el cálculo requerido; ajustar capacidad del equipo.'
       }`,
-      4.3,
-      3
+      4.2 * Math.max(0.92, tratScale),
+      2.5
     );
 
+    const tratTableW = 104;
+    const tTratScale = calcFitScale(54, 0.78);
+    const effTratScale = Math.min(tratScale, tTratScale);
     autoTable(doc, {
       startY: y,
-      margin: { left: marginL + 36, right: marginR + 36, top: topStart, bottom: 25 },
+      tableWidth: tratTableW,
+      margin: centerTableMargins(tratTableW),
+      rowPageBreak: 'avoid',
       theme: 'grid',
-      styles: { ...tableBaseStyles, fontSize: 8.2, halign: 'left' },
+      styles: {
+        ...tableBaseStyles,
+        fontSize: scaledFont(8.2, effTratScale, 7.2),
+        cellPadding: scaledPad(1.25, 2.0, effTratScale),
+        halign: 'left',
+      },
       headStyles,
       head: [
         [
@@ -1038,18 +1109,28 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
 
   // ================= CÁMARA DE CONTACTO =================
   if (calc.sections.camaraContacto !== null) {
-    addSectionHeading(calc.sections.camaraContacto, 'CÁLCULO DE CÁMARA DE CONTACTO');
+    const ccScale = calcFitScale(60, 0.78);
+    addSectionHeading(calc.sections.camaraContacto, 'CÁLCULO DE CÁMARA DE CONTACTO', 24);
     addParagraph(
       'Para el dimensionamiento se considera la situación más desfavorable que es que el 100% de la dotación sea dirigida a la cámara de contacto.',
-      4.3,
-      3
+      4.2 * Math.max(0.92, ccScale),
+      2.5
     );
 
+    const ccTableW = 106;
+    const tCcScale = Math.min(ccScale, calcFitScale(40, 0.78));
     autoTable(doc, {
       startY: y,
-      margin: { left: marginL + 36, right: marginR + 36, top: topStart, bottom: 25 },
+      tableWidth: ccTableW,
+      margin: centerTableMargins(ccTableW),
+      rowPageBreak: 'avoid',
       theme: 'grid',
-      styles: { ...tableBaseStyles, fontSize: 8.2, halign: 'left' },
+      styles: {
+        ...tableBaseStyles,
+        fontSize: scaledFont(8.2, tCcScale, 7.2),
+        cellPadding: scaledPad(1.25, 2.0, tCcScale),
+        halign: 'left',
+      },
       headStyles,
       head: [[{ content: 'CÁMARA DE CONTACTO', colSpan: 3, styles: { halign: 'center' } }]],
       body: [
@@ -1072,12 +1153,14 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
         ],
       ],
     });
-    y = (doc.lastAutoTable?.finalY ?? y + 32) + 6;
+    y = (doc.lastAutoTable?.finalY ?? y + 32) + 5;
   }
 
   // ================= PRUEBA DE INFILTRACIÓN =================
   if (calc.sections.pruebaInfiltracion !== null) {
-    addSectionHeading(calc.sections.pruebaInfiltracion, 'PRUEBA DE INFILTRACIÓN');
+    // Allow Prueba de Infiltración + chart to compact up to ~25% so it fits cleanly below Fosa/Contacto without half-empty pages
+    const piScale = calcFitScale(116, 0.74);
+    addSectionHeading(calc.sections.pruebaInfiltracion, 'PRUEBA DE INFILTRACIÓN', 26);
     const esSoloPozo = project.tipoInfiltracion === 'pozo';
     const indiceLabel = esSoloPozo
       ? `índice K5 de ${calc.pozo.tasaInfiltracion} L/m²/día para pozo absorbente`
@@ -1090,15 +1173,15 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
         calc.infiltracion.promedioMinutos,
         project.calicatasMinutos.length > 1 ? 1 : 0
       )} minutos, lo que corresponde a un ${indiceLabel}, según la tabla de absorción anexa.`,
-      4.3,
-      3
+      4.1 * Math.max(0.90, piScale),
+      2.2
     );
 
-    ensureSpace(34);
+    const stepLh = piScale < 0.9 ? 3.55 : 3.9;
     doc.setFont(pdfFont, 'normal');
-    doc.setFontSize(9);
+    doc.setFontSize(piScale < 0.9 ? 8.5 : 8.9);
     doc.text('MÉTODO:', marginL, y);
-    y += 4.5;
+    y += piScale < 0.9 ? 3.8 : 4.3;
     const metodo = [
       '1. Se realiza una calicata con la profundidad media estimada del sistema de infiltración. En el fondo, se excava un cuadrado de 0,30 x 0,30 x 0,30 m.',
       '2. Se llena con agua hasta una altura de 15 cm y se marca dicho nivel.',
@@ -1110,16 +1193,27 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
     for (const step of metodo) {
       const lines = doc.splitTextToSize(step, contentW - 8);
       for (const l of lines) {
-        ensureSpace(4.2);
+        ensureSpace(stepLh + 1);
         doc.text(l, marginL + 6, y);
-        y += 4;
+        y += stepLh;
       }
     }
-    y += 4;
+    y += piScale < 0.9 ? 2.5 : 3.5;
 
-    ensureSpace(58);
-    drawAbsorptionCurveInPdf(doc, marginL + 22, y, contentW - 44, 52, calc.infiltracion.promedioMinutos, pdfFont);
-    y += 58;
+    // Adaptive chart sizing: shrinks smoothly down to 35mm height (maintaining legibility) to avoid stranding on an empty page
+    const chartScale = calcFitScale(50, 0.70);
+    const chartH = Math.max(35, Math.min(50, Math.round(50 * chartScale)));
+    const chartW = Math.min(118, Math.round(chartH * 2.38), contentW - 10);
+    drawAbsorptionCurveInPdf(
+      doc,
+      marginL + (contentW - chartW) / 2,
+      y,
+      chartW,
+      chartH,
+      calc.infiltracion.promedioMinutos,
+      pdfFont
+    );
+    y += chartH + 5;
   }
 
   // ================= DREN / POZO ABSORBENTE =================
@@ -1130,15 +1224,25 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
         : project.tipoInfiltracion === 'pozo'
         ? 'POZO ABSORBENTE'
         : 'DREN Y POZO ABSORBENTE';
-    addSectionHeading(calc.sections.infiltracionFinal, infHeading);
-    addParagraph('Tendrán las dimensiones indicadas en los planos según el dimensionamiento a continuación:', 4.3, 3);
+    const infSecScale = calcFitScale(78, 0.78);
+    addSectionHeading(calc.sections.infiltracionFinal, infHeading, 26);
+    addParagraph('Tendrán las dimensiones indicadas en los planos según el dimensionamiento a continuación:', 4.2 * Math.max(0.92, infSecScale), 2.5);
 
+    const infTableW = 106;
     if (project.tipoInfiltracion === 'dren' || project.tipoInfiltracion === 'ambos') {
+      const drenScale = Math.min(infSecScale, calcFitScale(58, 0.78));
       autoTable(doc, {
         startY: y,
-        margin: { left: marginL + 36, right: marginR + 36, top: topStart, bottom: 25 },
+        tableWidth: infTableW,
+        margin: centerTableMargins(infTableW),
+        rowPageBreak: 'avoid',
         theme: 'grid',
-        styles: { ...tableBaseStyles, fontSize: 8.2, halign: 'left' },
+        styles: {
+          ...tableBaseStyles,
+          fontSize: scaledFont(8.2, drenScale, 7.2),
+          cellPadding: scaledPad(1.2, 2.0, drenScale),
+          halign: 'left',
+        },
         headStyles,
         head: [[{ content: 'DREN ABSORBENTE', colSpan: 2, styles: { halign: 'center' } }]],
         body: [
@@ -1161,20 +1265,28 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
           ],
         ],
       });
-      y = (doc.lastAutoTable?.finalY ?? y + 40) + 5;
+      y = (doc.lastAutoTable?.finalY ?? y + 40) + 4.5;
       addParagraph(
         `Por lo cual se construirán ${project.numeroDrenes} dren(es) absorbente(s) con las características antes señaladas.`,
-        4.3,
-        4
+        4.2,
+        3.5
       );
     }
 
     if (project.tipoInfiltracion === 'pozo' || project.tipoInfiltracion === 'ambos') {
+      const pozoScale = Math.min(infSecScale, calcFitScale(54, 0.78));
       autoTable(doc, {
         startY: y,
-        margin: { left: marginL + 36, right: marginR + 36, top: topStart, bottom: 25 },
+        tableWidth: infTableW,
+        margin: centerTableMargins(infTableW),
+        rowPageBreak: 'avoid',
         theme: 'grid',
-        styles: { ...tableBaseStyles, fontSize: 8.2, halign: 'left' },
+        styles: {
+          ...tableBaseStyles,
+          fontSize: scaledFont(8.2, pozoScale, 7.2),
+          cellPadding: scaledPad(1.2, 2.0, pozoScale),
+          halign: 'left',
+        },
         headStyles,
         head: [[{ content: 'POZO ABSORBENTE', colSpan: 2, styles: { halign: 'center' } }]],
         body: [
@@ -1198,22 +1310,24 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   }
 
   // ================= CONCLUSIONES =================
-  addSectionHeading(calc.sections.conclusiones, 'CONCLUSIONES');
+  addSectionHeading(calc.sections.conclusiones, 'CONCLUSIONES', 26);
   addParagraph(
     project.conclusionesExtra.trim() ||
       'La red propuesta cumple con los requerimientos establecidos en el RIDAA y con los criterios técnicos considerados en la presente memoria de cálculo.'
   );
 
   // ================= NOTAS =================
-  addSectionHeading(calc.sections.notas, 'NOTAS');
+  addSectionHeading(calc.sections.notas, 'NOTAS', 32);
   const activeNotas = project.notas.filter((n) => n.trim());
   activeNotas.forEach((nota, i) => {
     addParagraph(`${i + 1}.   ${nota.trim()}`, 4.2, 1.5);
   });
-  y += 14;
-
   // ================= FIRMAS + QR =================
-  ensureSpace(64);
+  const willRenderQr =
+    project.incluirQR &&
+    Boolean(project.proyectista || project.proyectistaEmail || project.proyectistaTelefono);
+  const sigScale = calcFitScale(willRenderQr ? 68 : 28, 0.78);
+  y += Math.round(12 * sigScale);
   const leftCenterX = marginL + contentW * 0.25;
   const rightCenterX = marginL + contentW * 0.75;
 
@@ -1248,19 +1362,19 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   });
   doc.text('PROPIETARIO', rightCenterX, y, { align: 'center' });
 
-  // QR Code Datos de contacto (bottom right matching template page 8)
-  if (project.incluirQR && (project.proyectista || project.proyectistaEmail || project.proyectistaTelefono)) {
+  // QR Code Datos de contacto (adaptive size if fitting at bottom of final page)
+  if (willRenderQr) {
     try {
       const qrDataUrl = await QRCode.toDataURL(buildVCard(project), {
         margin: 1,
         width: 240,
         errorCorrectionLevel: 'M',
       });
-      y += 14;
-      const qrSize = 27;
+      y += sigScale < 0.9 ? 8 : 12;
+      const qrSize = sigScale < 0.9 ? 22 : 26;
       const qrX = pageW - marginR - qrSize;
       doc.setFont(pdfFont, 'italic');
-      doc.setFontSize(8.5);
+      doc.setFontSize(8.2);
       doc.text('Datos de contacto', qrX + qrSize / 2, y, { align: 'center' });
       doc.addImage(qrDataUrl, 'PNG', qrX, y + 1.5, qrSize, qrSize);
     } catch {
