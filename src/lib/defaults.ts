@@ -1,3 +1,4 @@
+import { createDefaultDxfSettings } from './dxfExport';
 import { ARTEFACTOS_CATALOGO, MESES_ES } from './normativa';
 import { createBlankPendientesState, createExamplePendientesState } from './pendientesCalc';
 import type { ArtefactoEntry, EettConfig, ProjectData } from './types';
@@ -227,6 +228,7 @@ export function createExampleProject(): ProjectData {
       solucionTratamiento: 'auto',
     }),
     pendientes: createExamplePendientesState(),
+    dxfSettings: createDefaultDxfSettings(),
   };
 }
 
@@ -364,5 +366,6 @@ export function createBlankProject(): ProjectData {
       solucionTratamiento: 'auto',
     }),
     pendientes: createBlankPendientesState(),
+    dxfSettings: createDefaultDxfSettings(),
   };
 }

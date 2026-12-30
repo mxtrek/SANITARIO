@@ -17,6 +17,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { ConfigModal } from './components/ConfigModal';
+import { DxfTablesWorkspace } from './components/DxfTablesWorkspace';
 import { EettPreview } from './components/EettPreview';
 import { MemoriaPreview } from './components/MemoriaPreview';
 import { PendientesWorkspace } from './components/PendientesWorkspace';
@@ -30,6 +31,7 @@ import { StepTabla2 } from './components/steps/StepTabla2';
 import { calculateProject } from './lib/calculations';
 import { createBlankProject, createDefaultEettConfig, createExampleProject } from './lib/defaults';
 import { getDocFontSpec, isValidTipografia } from './lib/docFonts';
+import { hydrateDxfSettings, type DxfExportSettings } from './lib/dxfExport';
 import { generateEettPdf } from './lib/eettPdfExport';
 import { generateEettWord } from './lib/eettWordExport';
 import { generateMemoriaPdf } from './lib/pdfExport';
@@ -139,6 +141,7 @@ function loadInitialProject(): ProjectData {
         merged.pendientes = parsed.pendientes
           ? hydratePendientesState(parsed.pendientes, base.pendientes)
           : loadLegacyPendientesState() ?? base.pendientes;
+        merged.dxfSettings = hydrateDxfSettings(parsed.dxfSettings);
         return merged;
       }
     }
@@ -154,7 +157,7 @@ export default function App() {
   const [project, setProject] = useState<ProjectData>(loadInitialProject);
   const [step, setStep] = useState<number>(0);
   const [activeDoc, setActiveDoc] = useState<DocumentoActivo>('memoria');
-  const [activeSection, setActiveSection] = useState<'documentos' | 'pendientes'>('documentos');
+  const [activeSection, setActiveSection] = useState<'documentos' | 'pendientes' | 'dxf'>('documentos');
   const [exportingMemoriaPdf, setExportingMemoriaPdf] = useState(false);
   const [exportingMemoriaWord, setExportingMemoriaWord] = useState(false);
   const [exportingEettPdf, setExportingEettPdf] = useState(false);
@@ -175,6 +178,8 @@ export default function App() {
   const calc = calculateProject(project);
   const canExportMemoria = project.artefactosValidados && calc.totalArtefactos > 0;
   const isPendientes = activeSection === 'pendientes';
+  const isDxf = activeSection === 'dxf';
+  const isDocumentos = activeSection === 'documentos';
   const isEettDoc = activeDoc === 'eett';
 
   useEffect(() => {
@@ -311,6 +316,15 @@ export default function App() {
     }));
   };
 
+  const handleDxfSettingsChange = (
+    next: DxfExportSettings | ((prev: DxfExportSettings) => DxfExportSettings)
+  ) => {
+    setProject((prev) => ({
+      ...prev,
+      dxfSettings: typeof next === 'function' ? next(prev.dxfSettings) : next,
+    }));
+  };
+
   const handleDownloadMemoriaPdf = async () => {
     if (!canExportMemoria) {
       setStep(2);
@@ -432,7 +446,7 @@ export default function App() {
         </div>
 
         {/* Zone 2: Single-line step nav links */}
-        {!isPendientes && (
+        {isDocumentos && (
           <nav className="hidden md:flex items-center gap-4 lg:gap-5 text-sm font-medium">
             {STEPS.map((s) => {
               const active = step === s.id;
@@ -456,7 +470,7 @@ export default function App() {
 
         {/* Zone 3: Active document PDF & Word downloads + config */}
         <div className="flex items-center gap-2 shrink-0">
-          {!isPendientes ? (
+          {isDocumentos ? (
             <>
               <button
                 type="button"
@@ -521,10 +535,10 @@ export default function App() {
         </div>
       </header>
 
-      {/* Secondary workspace toolbar: Section switcher + project status + quick save */}
+      {/* Secondary workspace toolbar: Section switcher + quick save */}
       <div className="no-print bg-white border-b border-slate-200 px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3 text-slate-600 min-w-0">
-          {/* Segmented Section Switcher: Memoria | EETT | Pendientes de Cámaras */}
+          {/* Segmented Section Switcher: Memoria | EETT | Pendientes de Cámaras | Tablas DXF */}
           <div
             role="tablist"
             aria-label="Sección activa"
@@ -533,13 +547,13 @@ export default function App() {
             <button
               type="button"
               role="tab"
-              aria-selected={!isPendientes && activeDoc === 'memoria'}
+              aria-selected={isDocumentos && activeDoc === 'memoria'}
               onClick={() => {
                 setActiveSection('documentos');
                 setActiveDoc('memoria');
               }}
               className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
-                !isPendientes && activeDoc === 'memoria'
+                isDocumentos && activeDoc === 'memoria'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -549,13 +563,13 @@ export default function App() {
             <button
               type="button"
               role="tab"
-              aria-selected={!isPendientes && activeDoc === 'eett'}
+              aria-selected={isDocumentos && activeDoc === 'eett'}
               onClick={() => {
                 setActiveSection('documentos');
                 setActiveDoc('eett');
               }}
               className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
-                !isPendientes && activeDoc === 'eett'
+                isDocumentos && activeDoc === 'eett'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -575,6 +589,19 @@ export default function App() {
             >
               Pendientes de Cámaras
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isDxf}
+              onClick={() => setActiveSection('dxf')}
+              className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+                isDxf
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tablas DXF
+            </button>
           </div>
         </div>
 
@@ -587,7 +614,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleQuickSave}
-            title="Guardar avances de las 3 secciones al instante (Ctrl+S)"
+            title="Guardar avances del proyecto al instante (Ctrl+S)"
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded font-semibold transition-colors whitespace-nowrap ${
               justSaved
                 ? 'bg-emerald-600 text-white border border-emerald-600'
@@ -616,7 +643,7 @@ export default function App() {
           </button>
 
           {/* Mobile form / preview toggle */}
-          {!isPendientes && (
+          {isDocumentos && (
             <button
               type="button"
               onClick={() => setMobileView((v) => (v === 'form' ? 'preview' : 'form'))}
@@ -630,7 +657,7 @@ export default function App() {
       </div>
 
       {/* Mobile step switcher */}
-      {!isPendientes && (
+      {isDocumentos && (
         <div className="no-print md:hidden bg-white border-b border-slate-200 px-3 py-1.5 flex items-center gap-1 overflow-x-auto">
           {STEPS.map((s) => (
             <button
@@ -659,12 +686,20 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Workspace: Full-width Pendientes Spreadsheet OR Split Document Workspace */}
+      {/* Main Workspace: Full-width Pendientes | Full-width DXF Studio | Split Document Workspace */}
       {isPendientes ? (
         <main className="flex-1 flex flex-col min-h-0 bg-[#F4F6F8]">
           <PendientesWorkspace
             state={project.pendientes}
             onChange={handlePendientesChange}
+          />
+        </main>
+      ) : isDxf ? (
+        <main className="flex-1 flex flex-col min-h-0 bg-[#14181F]">
+          <DxfTablesWorkspace
+            project={project}
+            settings={project.dxfSettings}
+            onChangeSettings={handleDxfSettingsChange}
           />
         </main>
       ) : (

@@ -1,5 +1,6 @@
 import { createBlankProject } from './defaults';
 import { isValidTipografia } from './docFonts';
+import { hydrateDxfSettings } from './dxfExport';
 import { createBlankPendientesState, hydratePendientesState } from './pendientesCalc';
 import type { ProjectData } from './types';
 
@@ -228,6 +229,7 @@ export function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData
     rawObj.pendientes,
     createBlankPendientesState()
   );
+  merged.dxfSettings = hydrateDxfSettings(rawObj.dxfSettings);
 
   return merged;
 }

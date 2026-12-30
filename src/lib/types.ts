@@ -1,3 +1,4 @@
+import type { DxfExportSettings } from './dxfExport';
 import type { PendientesSheetState } from './pendientesCalc';
 
 export type ClaseArtefacto = 1 | 2 | 3;
@@ -253,4 +254,7 @@ export interface ProjectData {
 
   // Planilla de Pendientes de Cámaras
   pendientes: PendientesSheetState;
+
+  // Preferencias de exportación DXF de tablas
+  dxfSettings: DxfExportSettings;
 }
