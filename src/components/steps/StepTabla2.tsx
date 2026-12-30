@@ -1,9 +1,6 @@
-import React, { useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  FileUp,
-  Loader2,
   Minus,
   Plus,
   RotateCcw,
@@ -14,7 +11,6 @@ import {
   DESCRIPCION_CLASES,
 } from '../../lib/normativa';
 import type {
-  AnalisisPlanoResultado,
   ArtefactoId,
   ClaseArtefacto,
   ProjectData,
@@ -25,23 +21,7 @@ interface StepTabla2Props {
   onChange: (patch: Partial<ProjectData>) => void;
 }
 
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const base64 = result.includes(',') ? result.split(',')[1] : result;
-      resolve(base64);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
 export function StepTabla2({ project, onChange }: StepTabla2Props) {
-  const [analyzing, setAnalyzing] = useState(false);
-  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
-  const [pendingFiles, setPendingFiles] = useState<string[]>([]);
   const calc = calculateProject(project);
 
   const handleSetClasePrincipal = (clase: ClaseArtefacto) => {
@@ -93,66 +73,6 @@ export function StepTabla2({ project, onChange }: StepTabla2Props) {
     });
   };
 
-  const handleAnalyzeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = Array.from(e.target.files || []).slice(0, 5);
-    if (fileList.length === 0) return;
-
-    setAnalyzeError(null);
-    setAnalyzing(true);
-    setPendingFiles(fileList.map((f) => f.name));
-
-    try {
-      const payloadFiles = await Promise.all(
-        fileList.map(async (file) => ({
-          name: file.name,
-          mimeType: file.type || 'application/pdf',
-          data: await fileToBase64(file),
-        }))
-      );
-
-      const res = await fetch('/api/analyze-plan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clase: project.clasePrincipal,
-          files: payloadFiles,
-        }),
-      });
-
-      const body = await res.json();
-      if (!res.ok) {
-        setAnalyzeError(body?.error || 'No se pudo analizar el plano subido.');
-        return;
-      }
-
-      const result = body as AnalisisPlanoResultado;
-      const nextArtefactos = project.artefactos.map((entry) => {
-        const count = Number(result.counts?.[entry.id] ?? 0);
-        return {
-          ...entry,
-          cantidad: count,
-          activoEnTabla1: count > 0 ? true : entry.activoEnTabla1,
-        };
-      });
-
-      // STRICT: Always force re-validation after uploading a plan!
-      onChange({
-        artefactos: nextArtefactos,
-        ultimoAnalisisPlano: result,
-        artefactosValidados: false,
-        validacionCheckbox: false,
-        validacionFecha: null,
-      });
-    } catch {
-      setAnalyzeError(
-        'Error de conexión al analizar las plantas. Verifica el archivo o ingresa los artefactos manualmente.'
-      );
-    } finally {
-      setAnalyzing(false);
-      e.target.value = '';
-    }
-  };
-
   const handleConfirmValidation = () => {
     if (!project.validacionCheckbox || calc.totalArtefactos === 0) return;
     onChange({
@@ -168,7 +88,7 @@ export function StepTabla2({ project, onChange }: StepTabla2Props) {
           3. Tabla N°2 — Artefactos y clase (RIDAA)
         </h2>
         <p className="text-sm text-slate-600 mt-1">
-          Selecciona la clase de los artefactos según el Anexo N°5 del RIDAA. Puedes subir tus plantas en PDF o imagen para registrar automáticamente el conteo, y luego validar manualmente la tabla antes de exportar el PDF.
+          Selecciona la clase de los artefactos según el Anexo N°5 del RIDAA, ingresa la cantidad de cada artefacto proyectado y confirma la validación manual antes de exportar en PDF o Word.
         </p>
       </div>
 
@@ -218,88 +138,6 @@ export function StepTabla2({ project, onChange }: StepTabla2Props) {
             );
           })}
         </div>
-      </section>
-
-      {/* Subida de Plantas PDF para Conteo Automático */}
-      <section className="space-y-3 pt-4 border-t border-slate-200">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              Cargar plantas en PDF (solo conteo de artefactos)
-            </h3>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Sube hasta 5 archivos PDF, PNG o JPG de tus plantas. El sistema detectará los artefactos para precargar la tabla; deberás validarlos manualmente antes de descargar la memoria.
-            </p>
-          </div>
-          <label
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              analyzing
-                ? 'bg-slate-200 text-slate-500 cursor-wait'
-                : 'bg-slate-900 text-white hover:bg-slate-800'
-            }`}
-          >
-            {analyzing ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Analizando plantas…
-              </>
-            ) : (
-              <>
-                <FileUp className="w-3.5 h-3.5" />
-                Subir plantas PDF
-              </>
-            )}
-            <input
-              type="file"
-              multiple
-              accept="application/pdf,image/png,image/jpeg,image/webp"
-              disabled={analyzing}
-              className="hidden"
-              onChange={handleAnalyzeUpload}
-            />
-          </label>
-        </div>
-
-        {analyzing && (
-          <div className="p-3 bg-slate-100 border border-slate-200 rounded-md text-xs text-slate-700">
-            Leyendo conteo de artefactos en: <strong>{pendingFiles.join(', ')}</strong>. Esto puede tardar unos segundos…
-          </div>
-        )}
-
-        {analyzeError && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-800 flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{analyzeError}</span>
-          </div>
-        )}
-
-        {project.ultimoAnalisisPlano && (
-          <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-md space-y-2.5 text-xs text-amber-950">
-            <div className="font-semibold">
-              Resultado leído de: {project.ultimoAnalisisPlano.fileNames.join(', ')}
-            </div>
-            {project.ultimoAnalisisPlano.notes && (
-              <p className="text-amber-900 leading-relaxed">
-                {project.ultimoAnalisisPlano.notes}
-              </p>
-            )}
-            {project.ultimoAnalisisPlano.detectedZones.length > 0 && (
-              <div className="pt-1 border-t border-amber-200 space-y-1">
-                <div className="font-medium text-amber-900">Desglose detectado por zona:</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {project.ultimoAnalisisPlano.detectedZones.map((z, idx) => (
-                    <div key={idx} className="bg-white/70 border border-amber-200/80 rounded px-2.5 py-1.5">
-                      <div className="font-semibold text-slate-900">{z.zone}</div>
-                      <div className="text-slate-700 font-mono">
-                        {z.items.map((it) => `${it.cantidad}× ${it.sigla}`).join(' · ')}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
       </section>
 
       {/* Tabla editable */}
