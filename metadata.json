@@ -1,0 +1,6 @@
+{
+  "name": "Memoria Sanitaria — Generador de Memorias de Alcantarillado",
+  "description": "Aplicación web para elaborar memorias de cálculo de alcantarillado particular y domiciliario según RIDAA, NCh2702 y Esval OC-03, con conteo asistido de artefactos desde planos PDF y exportación a PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
