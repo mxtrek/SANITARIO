@@ -184,7 +184,7 @@ export function SaveLoadModal({
               Archivo de datos (.json)
             </h3>
             <p className="text-xs text-slate-600">
-              Guarda en un solo archivo las 3 secciones del proyecto (Memoria de Cálculo, Especificaciones Técnicas y Pendientes de Cámaras) o carga un archivo guardado previamente.
+              Guarda en un solo archivo todo el proyecto (Memoria de Cálculo, Especificaciones Técnicas, Pendientes de Cámaras y configuración de Tablas DXF) o carga un archivo guardado previamente.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <button

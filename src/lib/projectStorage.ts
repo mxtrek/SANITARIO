@@ -5,7 +5,7 @@ import { createBlankPendientesState, hydratePendientesState } from './pendientes
 import type { ProjectData } from './types';
 
 const SAVED_LIST_KEY = 'memoria_alcantarillado_saved_list_v1';
-const EXPORT_FORMAT_VERSION = 2;
+const EXPORT_FORMAT_VERSION = 3;
 
 export interface SavedProjectRecord {
   id: string;
@@ -15,7 +15,7 @@ export interface SavedProjectRecord {
 }
 
 interface ExportEnvelope {
-  app: 'memoria-sanitaria';
+  app: 'proyecto-sanitario';
   version: number;
   exportedAt: string;
   project: ProjectData;
@@ -64,12 +64,13 @@ export function saveProjectToBrowser(
   let saved: SavedProjectRecord;
   let next: SavedProjectRecord[];
 
+  const cleanData = hydrateProjectData(data as unknown as Record<string, unknown>);
   if (matchIdx >= 0) {
     saved = {
       ...existing[matchIdx],
       name: trimmed,
       updatedAt: now,
-      data,
+      data: cleanData,
     };
     next = [saved, ...existing.filter((_, i) => i !== matchIdx)];
   } else {
@@ -77,7 +78,7 @@ export function saveProjectToBrowser(
       id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       name: trimmed,
       updatedAt: now,
-      data,
+      data: cleanData,
     };
     next = [saved, ...existing];
   }
@@ -105,11 +106,12 @@ export function deleteSavedProject(id: string): SavedProjectRecord[] {
 }
 
 export function exportProjectToJsonFile(project: ProjectData): string {
+  const cleanProject = hydrateProjectData(project as unknown as Record<string, unknown>);
   const envelope: ExportEnvelope = {
-    app: 'memoria-sanitaria',
+    app: 'proyecto-sanitario',
     version: EXPORT_FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
-    project,
+    project: cleanProject,
   };
 
   const baseName = (
@@ -139,10 +141,140 @@ export function exportProjectToJsonFile(project: ProjectData): string {
 
 export function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData {
   const blank = createBlankProject();
+  const src = rawObj as Partial<ProjectData>;
+
+  // Only keep active schema keys (drops obsolete fields like ultimoAnalisisPlano, cotaColectorInfo, conical camera props)
   const merged: ProjectData = {
-    ...blank,
-    ...(rawObj as Partial<ProjectData>),
+    codigoProyecto: typeof src.codigoProyecto === 'string' ? src.codigoProyecto : blank.codigoProyecto,
+    identificacionLote: typeof src.identificacionLote === 'string' ? src.identificacionLote : blank.identificacionLote,
+    propietario: typeof src.propietario === 'string' ? src.propietario : blank.propietario,
+    direccion: typeof src.direccion === 'string' ? src.direccion : blank.direccion,
+    sector: typeof src.sector === 'string' ? src.sector : blank.sector,
+    comuna: typeof src.comuna === 'string' ? src.comuna : blank.comuna,
+    mesAnio: typeof src.mesAnio === 'string' ? src.mesAnio : blank.mesAnio,
+    tipoInstalacionId: typeof src.tipoInstalacionId === 'string' ? src.tipoInstalacionId : blank.tipoInstalacionId,
+    tipoInstalacionTexto: typeof src.tipoInstalacionTexto === 'string' ? src.tipoInstalacionTexto : blank.tipoInstalacionTexto,
+    numeroUsuarios: typeof src.numeroUsuarios === 'number' && Number.isFinite(src.numeroUsuarios) ? src.numeroUsuarios : blank.numeroUsuarios,
+    etiquetaUsuarios: typeof src.etiquetaUsuarios === 'string' ? src.etiquetaUsuarios : blank.etiquetaUsuarios,
+    materialRed: typeof src.materialRed === 'string' ? src.materialRed : blank.materialRed,
+    formatoPapel: src.formatoPapel === 'a4' ? 'a4' : 'letter',
+    tipografia: isValidTipografia(src.tipografia) ? src.tipografia : 'narrow',
+
+    proyectista: typeof src.proyectista === 'string' ? src.proyectista : blank.proyectista,
+    proyectistaTitulo: typeof src.proyectistaTitulo === 'string' ? src.proyectistaTitulo : blank.proyectistaTitulo,
+    proyectistaEmail: typeof src.proyectistaEmail === 'string' ? src.proyectistaEmail : blank.proyectistaEmail,
+    proyectistaTelefono: typeof src.proyectistaTelefono === 'string' ? src.proyectistaTelefono : blank.proyectistaTelefono,
+    logoTexto: typeof src.logoTexto === 'string' ? src.logoTexto : blank.logoTexto,
+    logoImageDataUrl: typeof src.logoImageDataUrl === 'string' ? src.logoImageDataUrl : null,
+    firmaImageDataUrl: typeof src.firmaImageDataUrl === 'string' ? src.firmaImageDataUrl : null,
+    incluirQR: typeof src.incluirQR === 'boolean' ? src.incluirQR : blank.incluirQR,
+    incluirTabla3CuatroPorCiento:
+      typeof src.incluirTabla3CuatroPorCiento === 'boolean'
+        ? src.incluirTabla3CuatroPorCiento
+        : blank.incluirTabla3CuatroPorCiento,
+
+    tipoSolucion: src.tipoSolucion === 'publica' ? 'publica' : 'particular',
+    incluirCamarasInspeccion: typeof src.incluirCamarasInspeccion === 'boolean' ? src.incluirCamarasInspeccion : blank.incluirCamarasInspeccion,
+    tipoCamaraInspeccion: src.tipoCamaraInspeccion === 'circular' ? 'circular' : 'rectangular',
+    profundidadMaxCamara:
+      src.profundidadMaxCamara === '1_a_2' || src.profundidadMaxCamara === 'mayor_2'
+        ? src.profundidadMaxCamara
+        : 'hasta_1',
+    camarasPrefabs: typeof src.camarasPrefabs === 'boolean' ? src.camarasPrefabs : blank.camarasPrefabs,
+
+    incluirDesgrasadoras: typeof src.incluirDesgrasadoras === 'boolean' ? src.incluirDesgrasadoras : blank.incluirDesgrasadoras,
+    desgrasadoras: blank.desgrasadoras,
+
+    incluirCortadoraJabon: typeof src.incluirCortadoraJabon === 'boolean' ? src.incluirCortadoraJabon : blank.incluirCortadoraJabon,
+    cortadoraJabon: blank.cortadoraJabon,
+
+    tipoTratamiento:
+      src.tipoTratamiento === 'planta_prefabricada' ||
+      src.tipoTratamiento === 'fosa_prefabricada' ||
+      src.tipoTratamiento === 'fosa_obra' ||
+      src.tipoTratamiento === 'ninguno'
+        ? src.tipoTratamiento
+        : blank.tipoTratamiento,
+    modeloTratamiento: typeof src.modeloTratamiento === 'string' ? src.modeloTratamiento : blank.modeloTratamiento,
+    sistemaTratamientoDescripcion:
+      typeof src.sistemaTratamientoDescripcion === 'string'
+        ? src.sistemaTratamientoDescripcion
+        : blank.sistemaTratamientoDescripcion,
+    dotacion: typeof src.dotacion === 'number' && Number.isFinite(src.dotacion) ? src.dotacion : blank.dotacion,
+    porcentajeLodos: typeof src.porcentajeLodos === 'number' && Number.isFinite(src.porcentajeLodos) ? src.porcentajeLodos : blank.porcentajeLodos,
+    volumenUtilDisponibleLitros:
+      typeof src.volumenUtilDisponibleLitros === 'number' && Number.isFinite(src.volumenUtilDisponibleLitros)
+        ? src.volumenUtilDisponibleLitros
+        : blank.volumenUtilDisponibleLitros,
+    capacidadTotalTratamientoLitros:
+      typeof src.capacidadTotalTratamientoLitros === 'number' && Number.isFinite(src.capacidadTotalTratamientoLitros)
+        ? src.capacidadTotalTratamientoLitros
+        : undefined,
+    frecuenciaLimpiezaTratamiento:
+      typeof src.frecuenciaLimpiezaTratamiento === 'string'
+        ? src.frecuenciaLimpiezaTratamiento
+        : blank.frecuenciaLimpiezaTratamiento,
+
+    incluirCamaraContacto: typeof src.incluirCamaraContacto === 'boolean' ? src.incluirCamaraContacto : blank.incluirCamaraContacto,
+    retencionMinCamaraContacto:
+      typeof src.retencionMinCamaraContacto === 'number' && Number.isFinite(src.retencionMinCamaraContacto)
+        ? src.retencionMinCamaraContacto
+        : blank.retencionMinCamaraContacto,
+    volumenProyectadoCamaraContacto:
+      typeof src.volumenProyectadoCamaraContacto === 'number' && Number.isFinite(src.volumenProyectadoCamaraContacto)
+        ? src.volumenProyectadoCamaraContacto
+        : blank.volumenProyectadoCamaraContacto,
+
+    tipoInfiltracion:
+      src.tipoInfiltracion === 'dren' ||
+      src.tipoInfiltracion === 'pozo' ||
+      src.tipoInfiltracion === 'ambos' ||
+      src.tipoInfiltracion === 'ninguno'
+        ? src.tipoInfiltracion
+        : blank.tipoInfiltracion,
+    calicatasMinutos:
+      Array.isArray(src.calicatasMinutos) && src.calicatasMinutos.length > 0
+        ? src.calicatasMinutos.filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0)
+        : blank.calicatasMinutos,
+    tasaManualOverride: typeof src.tasaManualOverride === 'boolean' ? src.tasaManualOverride : blank.tasaManualOverride,
+    tasaDrenManual: typeof src.tasaDrenManual === 'number' && Number.isFinite(src.tasaDrenManual) ? src.tasaDrenManual : blank.tasaDrenManual,
+    tasaPozoManual: typeof src.tasaPozoManual === 'number' && Number.isFinite(src.tasaPozoManual) ? src.tasaPozoManual : blank.tasaPozoManual,
+
+    profundidadUtilDren: typeof src.profundidadUtilDren === 'number' && Number.isFinite(src.profundidadUtilDren) ? src.profundidadUtilDren : blank.profundidadUtilDren,
+    largoCadaDren: typeof src.largoCadaDren === 'number' && Number.isFinite(src.largoCadaDren) ? src.largoCadaDren : blank.largoCadaDren,
+    numeroDrenes: typeof src.numeroDrenes === 'number' && Number.isFinite(src.numeroDrenes) ? src.numeroDrenes : blank.numeroDrenes,
+
+    diametroUtilPozo: typeof src.diametroUtilPozo === 'number' && Number.isFinite(src.diametroUtilPozo) ? src.diametroUtilPozo : blank.diametroUtilPozo,
+    profundidadProyectadaPozo:
+      typeof src.profundidadProyectadaPozo === 'number' && Number.isFinite(src.profundidadProyectadaPozo)
+        ? src.profundidadProyectadaPozo
+        : blank.profundidadProyectadaPozo,
+
+    empresaSanitaria: typeof src.empresaSanitaria === 'string' ? src.empresaSanitaria : blank.empresaSanitaria,
+    diametroUnionDomiciliaria:
+      typeof src.diametroUnionDomiciliaria === 'number' && Number.isFinite(src.diametroUnionDomiciliaria)
+        ? src.diametroUnionDomiciliaria
+        : blank.diametroUnionDomiciliaria,
+
+    clasePrincipal: src.clasePrincipal === 2 || src.clasePrincipal === 3 ? src.clasePrincipal : 1,
+    permitirClasesMixtas: typeof src.permitirClasesMixtas === 'boolean' ? src.permitirClasesMixtas : blank.permitirClasesMixtas,
+    artefactos: blank.artefactos,
+
+    artefactosValidados: typeof src.artefactosValidados === 'boolean' ? src.artefactosValidados : blank.artefactosValidados,
+    validacionCheckbox: typeof src.validacionCheckbox === 'boolean' ? src.validacionCheckbox : blank.validacionCheckbox,
+    validacionFecha: typeof src.validacionFecha === 'string' ? src.validacionFecha : null,
+
+    notas: Array.isArray(src.notas) ? src.notas.filter((n): n is string => typeof n === 'string') : blank.notas,
+    conclusionesExtra: typeof src.conclusionesExtra === 'string' ? src.conclusionesExtra : blank.conclusionesExtra,
+
+    eett: blank.eett,
+    pendientes: blank.pendientes,
+    dxfSettings: blank.dxfSettings,
   };
+
+  if (merged.calicatasMinutos.length === 0) {
+    merged.calicatasMinutos = blank.calicatasMinutos;
+  }
 
   // Ensure artefactos always has the complete catalog with imported quantities/overrides
   if (Array.isArray(rawObj.artefactos)) {
@@ -171,50 +303,63 @@ export function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData
     });
   }
 
-  if (!Array.isArray(merged.desgrasadoras)) {
-    merged.desgrasadoras = blank.desgrasadoras;
-  } else {
-    merged.desgrasadoras = merged.desgrasadoras.map((dg, idx) => ({
-      ...blank.desgrasadoras[0],
-      ...dg,
-      numero: typeof dg.numero === 'number' ? dg.numero : idx + 1,
-      modoVolumen: 'rectangular',
-      ancho: typeof dg.ancho === 'number' && dg.ancho > 0 ? dg.ancho : 0.6,
-      largo: typeof dg.largo === 'number' && dg.largo > 0 ? dg.largo : 1.2,
-      profLiquido: typeof dg.profLiquido === 'number' && dg.profLiquido > 0 ? dg.profLiquido : 0.7,
-    }));
+  // Clean rectangular desgrasadoras (drops legacy conical fields)
+  if (Array.isArray(rawObj.desgrasadoras)) {
+    const defDg = blank.desgrasadoras[0];
+    merged.desgrasadoras = rawObj.desgrasadoras.map((item, idx) => {
+      const dg = (item && typeof item === 'object' ? item : {}) as Partial<ProjectData['desgrasadoras'][number]>;
+      return {
+        id: typeof dg.id === 'string' && dg.id ? dg.id : `dg-${idx + 1}`,
+        numero: typeof dg.numero === 'number' ? dg.numero : idx + 1,
+        recinto: typeof dg.recinto === 'string' ? dg.recinto : defDg.recinto,
+        crm: typeof dg.crm === 'number' && Number.isFinite(dg.crm) ? dg.crm : defDg.crm,
+        concentracionGrasas:
+          typeof dg.concentracionGrasas === 'number' && Number.isFinite(dg.concentracionGrasas)
+            ? dg.concentracionGrasas
+            : defDg.concentracionGrasas,
+        duracionJornada:
+          typeof dg.duracionJornada === 'number' && Number.isFinite(dg.duracionJornada)
+            ? dg.duracionJornada
+            : defDg.duracionJornada,
+        minutosRetencion:
+          typeof dg.minutosRetencion === 'number' && Number.isFinite(dg.minutosRetencion)
+            ? dg.minutosRetencion
+            : defDg.minutosRetencion,
+        ancho: typeof dg.ancho === 'number' && dg.ancho > 0 ? dg.ancho : 0.6,
+        largo: typeof dg.largo === 'number' && dg.largo > 0 ? dg.largo : 1.2,
+        profLiquido: typeof dg.profLiquido === 'number' && dg.profLiquido > 0 ? dg.profLiquido : 0.7,
+        artefactos: Array.isArray(dg.artefactos) ? dg.artefactos : defDg.artefactos,
+      };
+    });
   }
-  if (!merged.cortadoraJabon || typeof merged.cortadoraJabon !== 'object') {
-    merged.cortadoraJabon = blank.cortadoraJabon;
-  } else {
+
+  // Clean rectangular cortadoraJabon (drops legacy conical fields)
+  if (rawObj.cortadoraJabon && typeof rawObj.cortadoraJabon === 'object') {
+    const defCj = blank.cortadoraJabon;
+    const cj = rawObj.cortadoraJabon as Partial<ProjectData['cortadoraJabon']>;
     merged.cortadoraJabon = {
-      ...blank.cortadoraJabon,
-      ...merged.cortadoraJabon,
-      modoVolumen: 'rectangular',
-      ancho:
-        typeof merged.cortadoraJabon.ancho === 'number' && merged.cortadoraJabon.ancho > 0
-          ? merged.cortadoraJabon.ancho
-          : 0.7,
-      largo:
-        typeof merged.cortadoraJabon.largo === 'number' && merged.cortadoraJabon.largo > 0
-          ? merged.cortadoraJabon.largo
-          : 1.5,
-      profLiquido:
-        typeof merged.cortadoraJabon.profLiquido === 'number' &&
-        merged.cortadoraJabon.profLiquido > 0
-          ? merged.cortadoraJabon.profLiquido
-          : 0.7,
+      id: typeof cj.id === 'string' && cj.id ? cj.id : defCj.id,
+      recinto: typeof cj.recinto === 'string' ? cj.recinto : defCj.recinto,
+      crm: typeof cj.crm === 'number' && Number.isFinite(cj.crm) ? cj.crm : defCj.crm,
+      concentracionGrasas:
+        typeof cj.concentracionGrasas === 'number' && Number.isFinite(cj.concentracionGrasas)
+          ? cj.concentracionGrasas
+          : defCj.concentracionGrasas,
+      duracionJornada:
+        typeof cj.duracionJornada === 'number' && Number.isFinite(cj.duracionJornada)
+          ? cj.duracionJornada
+          : defCj.duracionJornada,
+      minutosRetencion:
+        typeof cj.minutosRetencion === 'number' && Number.isFinite(cj.minutosRetencion)
+          ? cj.minutosRetencion
+          : defCj.minutosRetencion,
+      ancho: typeof cj.ancho === 'number' && cj.ancho > 0 ? cj.ancho : 0.7,
+      largo: typeof cj.largo === 'number' && cj.largo > 0 ? cj.largo : 1.5,
+      profLiquido: typeof cj.profLiquido === 'number' && cj.profLiquido > 0 ? cj.profLiquido : 0.7,
+      artefactos: Array.isArray(cj.artefactos) ? cj.artefactos : defCj.artefactos,
     };
   }
-  if (!Array.isArray(merged.calicatasMinutos) || merged.calicatasMinutos.length === 0) {
-    merged.calicatasMinutos = blank.calicatasMinutos;
-  }
-  if (!Array.isArray(merged.notas)) {
-    merged.notas = blank.notas;
-  }
-  if (!isValidTipografia(merged.tipografia)) {
-    merged.tipografia = 'narrow';
-  }
+
   merged.eett = {
     ...blank.eett,
     ...(rawObj.eett && typeof rawObj.eett === 'object'
@@ -253,7 +398,8 @@ export function parseImportedProjectJson(
       'propietario' in candidate ||
       'tipoSolucion' in candidate ||
       'direccion' in candidate ||
-      'pendientes' in candidate;
+      'pendientes' in candidate ||
+      'dxfSettings' in candidate;
 
     if (!hasExpectedKeys) {
       return {

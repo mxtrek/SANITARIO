@@ -121,11 +121,6 @@ export function fmtInt(value: number): string {
   return Math.round(value).toLocaleString('es-CL');
 }
 
-function calcTruncatedConeVolume(h: number, dInf: number, dSup: number): number {
-  if (h <= 0 || dInf <= 0 || dSup <= 0) return 0;
-  return ((Math.PI * h) / 12) * (dSup * dSup + dSup * dInf + dInf * dInf);
-}
-
 export function calculateCamaraEsval(cam: CamaraDesgrasadora | CamaraCortadoraJabon): CamaraCalcResult {
   const caudalQ = cam.artefactos.reduce(
     (sum, a) => sum + Math.max(0, a.cantidad) * Math.max(0, a.gastoUnitario),
@@ -137,33 +132,13 @@ export function calculateCamaraEsval(cam: CamaraDesgrasadora | CamaraCortadoraJa
   const frecuenciaDias = r > 0 ? cmr / r : 0;
   const volumenRequeridoM3 = (caudalQ * Math.max(0, cam.minutosRetencion)) / 1000;
 
-  const isRectangular =
-    'ancho' in cam &&
-    (cam.modoVolumen === 'rectangular' || (typeof cam.ancho === 'number' && cam.ancho > 0));
-
-  let volumenProyectadoM3: number;
-  let profMinimaM: number;
-  let profProyectadaM: number;
-  let cumpleProfundidad: boolean;
-
-  if (isRectangular && 'ancho' in cam) {
-    const ancho = Math.max(0, cam.ancho || 0.6);
-    const largo = Math.max(0, cam.largo || 1.2);
-    const profLiq = Math.max(0, cam.profLiquido || 0.7);
-    volumenProyectadoM3 = ancho * largo * profLiq;
-    profMinimaM = profLiq * 1.2;
-    profProyectadaM = profMinimaM;
-    cumpleProfundidad = profLiq > 0;
-  } else {
-    volumenProyectadoM3 =
-      cam.modoVolumen === 'directo'
-        ? Math.max(0, cam.volumenDirecto)
-        : calcTruncatedConeVolume(cam.alturaAguas, cam.diametroInferior, cam.diametroSuperior);
-    profMinimaM = cam.alturaAguas * 1.2;
-    profProyectadaM = Math.max(0, cam.profundidadProyectada);
-    cumpleProfundidad = cam.alturaAguas > 0 ? profProyectadaM + 1e-3 >= profMinimaM : true;
-  }
-
+  const ancho = Math.max(0, cam.ancho || 0.6);
+  const largo = Math.max(0, cam.largo || 1.2);
+  const profLiq = Math.max(0, cam.profLiquido || 0.7);
+  const volumenProyectadoM3 = ancho * largo * profLiq;
+  const profMinimaM = profLiq * 1.2;
+  const profProyectadaM = profMinimaM;
+  const cumpleProfundidad = profLiq > 0;
   const cumpleVolumen = caudalQ > 0 ? volumenProyectadoM3 + 1e-6 >= volumenRequeridoM3 : true;
 
   return {

@@ -69,7 +69,6 @@ export function StepTabla2({ project, onChange }: StepTabla2Props) {
       artefactos: project.artefactos.map((a) => ({ ...a, cantidad: 0 })),
       artefactosValidados: false,
       validacionCheckbox: false,
-      ultimoAnalisisPlano: null,
     });
   };
 

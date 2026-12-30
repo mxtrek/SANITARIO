@@ -30,7 +30,7 @@ import { StepSolucion } from './components/steps/StepSolucion';
 import { StepTabla2 } from './components/steps/StepTabla2';
 import { calculateProject } from './lib/calculations';
 import { createBlankProject, createDefaultEettConfig, createExampleProject } from './lib/defaults';
-import { getDocFontSpec, isValidTipografia } from './lib/docFonts';
+import { getDocFontSpec } from './lib/docFonts';
 import { hydrateDxfSettings, type DxfExportSettings } from './lib/dxfExport';
 import { generateEettPdf } from './lib/eettPdfExport';
 import { generateEettWord } from './lib/eettWordExport';
@@ -40,7 +40,11 @@ import {
   loadLegacyPendientesState,
   type PendientesSheetState,
 } from './lib/pendientesCalc';
-import { getSuggestedProjectName, saveProjectToBrowser } from './lib/projectStorage';
+import {
+  getSuggestedProjectName,
+  hydrateProjectData,
+  saveProjectToBrowser,
+} from './lib/projectStorage';
 import { generateMemoriaWord } from './lib/wordExport';
 import type { DocumentoActivo, ProjectData } from './lib/types';
 
@@ -80,49 +84,11 @@ function loadInitialProject(): ProjectData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as ProjectData;
-      if (parsed && Array.isArray(parsed.artefactos)) {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.artefactos)) {
         const base = createExampleProject();
-        const merged = { ...base, ...parsed };
-        if (Array.isArray(merged.desgrasadoras)) {
-          merged.desgrasadoras = merged.desgrasadoras.map((dg, idx) => ({
-            ...base.desgrasadoras[0],
-            ...dg,
-            numero: typeof dg.numero === 'number' ? dg.numero : idx + 1,
-            modoVolumen: 'rectangular',
-            ancho: typeof dg.ancho === 'number' && dg.ancho > 0 ? dg.ancho : idx === 0 ? 0.8 : 0.6,
-            largo: typeof dg.largo === 'number' && dg.largo > 0 ? dg.largo : idx === 0 ? 1.5 : 1.2,
-            profLiquido:
-              typeof dg.profLiquido === 'number' && dg.profLiquido > 0
-                ? dg.profLiquido
-                : idx === 0
-                ? 0.8
-                : 0.7,
-          }));
-        }
-        if (merged.cortadoraJabon) {
-          merged.cortadoraJabon = {
-            ...base.cortadoraJabon,
-            ...merged.cortadoraJabon,
-            modoVolumen: 'rectangular',
-            ancho:
-              typeof merged.cortadoraJabon.ancho === 'number' && merged.cortadoraJabon.ancho > 0
-                ? merged.cortadoraJabon.ancho
-                : base.cortadoraJabon.ancho,
-            largo:
-              typeof merged.cortadoraJabon.largo === 'number' && merged.cortadoraJabon.largo > 0
-                ? merged.cortadoraJabon.largo
-                : base.cortadoraJabon.largo,
-            profLiquido:
-              typeof merged.cortadoraJabon.profLiquido === 'number' &&
-              merged.cortadoraJabon.profLiquido > 0
-                ? merged.cortadoraJabon.profLiquido
-                : base.cortadoraJabon.profLiquido,
-          };
-        }
-        if (!isValidTipografia(merged.tipografia)) {
-          merged.tipografia = 'narrow';
-        } else if (
+        const merged = hydrateProjectData(parsed);
+        if (
           merged.tipografia === 'arial' &&
           !localStorage.getItem('memoria_sanitaria_narrow_default_v1')
         ) {
@@ -131,7 +97,7 @@ function loadInitialProject(): ProjectData {
         }
         merged.eett = createDefaultEettConfig(
           parsed.eett && typeof parsed.eett === 'object'
-            ? parsed.eett
+            ? (parsed.eett as Partial<ProjectData['eett']>)
             : {
                 solucionCamarasInspeccion: merged.camarasPrefabs ? 'prefab_hormigon' : 'in_situ',
                 solucionDesgrasadoras: merged.camarasPrefabs ? 'prefab_infraplast' : 'in_situ',

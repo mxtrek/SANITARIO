@@ -71,20 +71,13 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
       id: `dg-${Date.now()}`,
       numero: num,
       recinto: num === 2 ? 'QUINCHO' : `RECINTO ${num}`,
-      dotacionLabel: dotacionSpec?.label.split(' ')[0] || 'Vivienda',
       crm: 1.2,
       concentracionGrasas: 150,
       duracionJornada: 12,
       minutosRetencion: 30,
-      modoVolumen: 'rectangular',
       ancho: 0.6,
       largo: 1.2,
       profLiquido: 0.7,
-      alturaAguas: 0.7,
-      diametroInferior: 0.9,
-      diametroSuperior: 1.08,
-      volumenDirecto: 0.5,
-      profundidadProyectada: 0.84,
       artefactos: [{ id: 'lp', nombre: 'Lavaplatos', sigla: 'Lp', cantidad: 1, gastoUnitario: 12 }],
     };
     onChange({ desgrasadoras: [...project.desgrasadoras, newCam] });
@@ -348,7 +341,6 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                           );
                           if (!preset) return;
                           updateDesgrasadora(dg.id, {
-                            modoVolumen: 'rectangular',
                             ancho: preset.ancho,
                             largo: preset.largo,
                             profLiquido: preset.profLiquido,
@@ -375,7 +367,6 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                           value={dg.ancho}
                           onChange={(e) =>
                             updateDesgrasadora(dg.id, {
-                              modoVolumen: 'rectangular',
                               ancho: Math.max(0.1, Number(e.target.value) || 0.1),
                             })
                           }
@@ -391,7 +382,6 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                           value={dg.largo}
                           onChange={(e) =>
                             updateDesgrasadora(dg.id, {
-                              modoVolumen: 'rectangular',
                               largo: Math.max(0.1, Number(e.target.value) || 0.1),
                             })
                           }
@@ -407,7 +397,6 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                           value={dg.profLiquido}
                           onChange={(e) =>
                             updateDesgrasadora(dg.id, {
-                              modoVolumen: 'rectangular',
                               profLiquido: Math.max(0.1, Number(e.target.value) || 0.1),
                             })
                           }
@@ -683,7 +672,6 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                     onChange({
                       cortadoraJabon: {
                         ...project.cortadoraJabon,
-                        modoVolumen: 'rectangular',
                         ancho: preset.ancho,
                         largo: preset.largo,
                         profLiquido: preset.profLiquido,
@@ -713,7 +701,6 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                       onChange({
                         cortadoraJabon: {
                           ...project.cortadoraJabon,
-                          modoVolumen: 'rectangular',
                           ancho: Math.max(0.1, Number(e.target.value) || 0.1),
                         },
                       })
@@ -732,7 +719,6 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                       onChange({
                         cortadoraJabon: {
                           ...project.cortadoraJabon,
-                          modoVolumen: 'rectangular',
                           largo: Math.max(0.1, Number(e.target.value) || 0.1),
                         },
                       })
@@ -751,7 +737,6 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                       onChange({
                         cortadoraJabon: {
                           ...project.cortadoraJabon,
-                          modoVolumen: 'rectangular',
                           profLiquido: Math.max(0.1, Number(e.target.value) || 0.1),
                         },
                       })

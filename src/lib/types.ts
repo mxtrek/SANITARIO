@@ -57,52 +57,27 @@ export interface CamaraDesgrasadora {
   id: string;
   numero: number;
   recinto: string; // e.g., "COCINA", "QUINCHO"
-  dotacionLabel: string; // e.g., "Vivienda", "Restaurante"
   crm: number; // e.g., 1.2 (QMC = Q * 1.2)
   concentracionGrasas: number; // mg/lt (C), default 150
   duracionJornada: number; // hrs (J), default 12
   minutosRetencion: number; // min, default 30 (Q * 0.03)
-  modoVolumen: 'rectangular' | 'geometrico' | 'directo';
   ancho: number; // m, e.g., 0.60
   largo: number; // m, e.g., 1.20
   profLiquido: number; // m, e.g., 0.70
-  alturaAguas: number; // m (legacy / conical)
-  diametroInferior: number; // m
-  diametroSuperior: number; // m
-  volumenDirecto: number; // m3 (when modoVolumen === 'directo')
-  profundidadProyectada: number; // m
   artefactos: ArtefactoCamaraItem[];
 }
 
 export interface CamaraCortadoraJabon {
   id: string;
   recinto: string; // e.g., "LOGGIA"
-  dotacionLabel: string;
   crm: number;
   concentracionGrasas: number; // mg/lt (C)
   duracionJornada: number; // hrs (J)
   minutosRetencion: number; // min
-  modoVolumen: 'rectangular' | 'geometrico' | 'directo';
   ancho: number; // m, e.g., 0.70
   largo: number; // m, e.g., 1.50
   profLiquido: number; // m, e.g., 0.70
-  alturaAguas: number; // m
-  diametroInferior: number; // m
-  diametroSuperior: number; // m
-  volumenDirecto: number; // m3
-  profundidadProyectada: number; // m
   artefactos: ArtefactoCamaraItem[];
-}
-
-export interface AnalisisPlanoResultado {
-  counts: Record<ArtefactoId, number>;
-  notes: string;
-  detectedZones: Array<{
-    zone: string;
-    items: Array<{ sigla: string; nombre: string; cantidad: number }>;
-  }>;
-  fileNames: string[];
-  timestamp: string;
 }
 
 export type DocumentoActivo = 'memoria' | 'eett';
@@ -232,7 +207,6 @@ export interface ProjectData {
   // Conexión pública (si tipoSolucion === 'publica')
   empresaSanitaria: string;
   diametroUnionDomiciliaria: number; // mm, default 110 / 100
-  cotaColectorInfo: string;
 
   // Tabla 1 y Tabla 2 (Artefactos y Clase)
   clasePrincipal: ClaseArtefacto;
@@ -243,7 +217,6 @@ export interface ProjectData {
   artefactosValidados: boolean;
   validacionCheckbox: boolean;
   validacionFecha: string | null;
-  ultimoAnalisisPlano: AnalisisPlanoResultado | null;
 
   // Notas y texto adicional
   notas: string[];
