@@ -294,8 +294,8 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   const marginL = 32;
   const marginR = 20;
   const contentW = pageW - marginL - marginR;
-  const topStart = 44;
-  const bottomLimit = pageH - 24;
+  const topStart = 41;
+  const bottomLimit = pageH - 22;
 
   let y = topStart;
 
@@ -348,16 +348,16 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
     };
   };
 
-  const addSectionHeading = (num: number, title: string, minAfter = 22) => {
-    ensureSpace(10 + minAfter);
+  const addSectionHeading = (num: number, title: string, minAfter = 18) => {
+    ensureSpace(9 + minAfter);
     doc.setFont(pdfFont, 'bold');
     doc.setFontSize(10);
     doc.setTextColor(0, 0, 0);
     doc.text(`${num}.   ${title.toUpperCase()}`, marginL, y);
-    y += 6.5;
+    y += 5.5;
   };
 
-  const addParagraph = (text: string, lineHeight = 4.3, afterGap = 5) => {
+  const addParagraph = (text: string, lineHeight = 4.05, afterGap = 3.8) => {
     doc.setFont(pdfFont, 'normal');
     doc.setFontSize(9.2);
     doc.setTextColor(0, 0, 0);
@@ -378,12 +378,13 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
     textColor: [0, 0, 0] as [number, number, number],
     lineColor: [0, 0, 0] as [number, number, number],
     lineWidth: 0.2,
-    cellPadding: { top: 1.3, right: 2.2, bottom: 1.3, left: 2.2 },
+    cellPadding: { top: 1.2, right: 2.0, bottom: 1.2, left: 2.0 },
     halign: 'center' as const,
     valign: 'middle' as const,
   };
 
   const headStyles = {
+    font: pdfFont,
     fillColor: [255, 255, 255] as [number, number, number],
     textColor: [0, 0, 0] as [number, number, number],
     fontStyle: 'bold' as const,
@@ -516,8 +517,8 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
       : `PARA ESTE PROYECTO SE CONSIDERAN ARTEFACTOS CLASES ${calc.clasesUsadas.join(' Y ')}.`;
 
   const tabla1Width = 112;
-  const tabla1EstHeight = 20 + calc.tabla1.length * 5.8;
-  const t1Scale = calcFitScale(Math.min(tabla1EstHeight, 130), 0.80);
+  const tabla1EstHeight = 16 + calc.tabla1.length * 5.2;
+  const t1Scale = calcFitScale(Math.min(tabla1EstHeight, 125), 0.72);
 
   autoTable(doc, {
     startY: y,

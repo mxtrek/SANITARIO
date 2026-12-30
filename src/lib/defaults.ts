@@ -174,6 +174,7 @@ export function createExampleProject(): ProjectData {
     dotacion: 250,
     porcentajeLodos: 20,
     volumenUtilDisponibleLitros: 3000,
+    capacidadTotalTratamientoLitros: 3000,
     frecuenciaLimpiezaTratamiento: 'una vez al año',
 
     incluirCamaraContacto: true,
@@ -316,6 +317,7 @@ export function createBlankProject(): ProjectData {
     dotacion: 250,
     porcentajeLodos: 20,
     volumenUtilDisponibleLitros: 2500,
+    capacidadTotalTratamientoLitros: 2500,
     frecuenciaLimpiezaTratamiento: 'una vez al año',
 
     incluirCamaraContacto: false,

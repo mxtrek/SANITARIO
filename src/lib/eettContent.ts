@@ -1,4 +1,4 @@
-import { fmtInt, fmtNum } from './calculations';
+import { fmtInt, fmtNum, formatTratamientoElementoTexto } from './calculations';
 import type {
   EettCamaraInspeccionSolucion,
   EettConfig,
@@ -40,6 +40,9 @@ export type EettBlock =
       colWidths?: number[];
       compactWidth?: boolean;
       centerAll?: boolean;
+      borderless?: boolean;
+      compactRows?: boolean;
+      hideHeader?: boolean;
     };
 
 export interface EettCatalogPreset {
@@ -382,20 +385,18 @@ export function buildEettObjetivosSummary(project: ProjectData): {
     );
   }
 
-  // Tratamiento primario
+  // Tratamiento primario (nombre, tipo y capacidad total según paso Cálculos)
   if (isPart && project.tipoTratamiento !== 'ninguno') {
-    const volM3 = fmtNum(project.volumenUtilDisponibleLitros / 1000, 1);
     const eff = resolveEffectiveTratamientoSolucion(project);
-    if (eff === 'planta_aquablock') {
-      elems.push(
-        `PLANTA DE TRATAMIENTO PREFABRICADA ${
-          project.modeloTratamiento.trim() ? project.modeloTratamiento.trim().toUpperCase() : ''
-        } DE ${volM3} METROS CÚBICOS`.replace(/\s+/g, ' ')
-      );
-    } else if (eff === 'fosa_in_situ') {
-      elems.push(`FOSA SÉPTICA IN SITU DE ${volM3} METROS CÚBICOS`);
-    } else {
-      elems.push(`FOSA SÉPTICA PREFABRICADA DE ${volM3} METROS CÚBICOS`);
+    const tipoEfectivo =
+      eff === 'planta_aquablock'
+        ? 'planta_prefabricada'
+        : eff === 'fosa_in_situ'
+        ? 'fosa_obra'
+        : 'fosa_prefabricada';
+    const tratTxt = formatTratamientoElementoTexto(project, tipoEfectivo);
+    if (tratTxt) {
+      elems.push(tratTxt);
     }
   }
 
@@ -612,7 +613,9 @@ export function buildEettDocument(project: ProjectData): EettDocumentModel {
       type: 'table',
       headers: ['Norma', 'Descripción'],
       rows: NORMAS_MATERIALES_ROWS,
-      colWidths: [24, 76],
+      colWidths: [22, 78],
+      borderless: true,
+      compactRows: true,
     });
   } else {
     blocks.push({
@@ -636,7 +639,9 @@ export function buildEettDocument(project: ProjectData): EettDocumentModel {
       type: 'table',
       headers: ['Norma', 'Descripción'],
       rows: NORMAS_SEGURIDAD_ROWS,
-      colWidths: [24, 76],
+      colWidths: [22, 78],
+      borderless: true,
+      compactRows: true,
     });
   } else {
     blocks.push({
@@ -839,7 +844,9 @@ export function buildEettDocument(project: ProjectData): EettDocumentModel {
       type: 'table',
       headers: ['Norma', 'Título'],
       rows: NORMAS_SUELOS_ROWS,
-      colWidths: [24, 76],
+      colWidths: [22, 78],
+      borderless: true,
+      compactRows: true,
     });
   } else {
     blocks.push({

@@ -114,6 +114,12 @@ function loadInitialProject(): ProjectData {
         }
         if (!isValidTipografia(merged.tipografia)) {
           merged.tipografia = 'narrow';
+        } else if (
+          merged.tipografia === 'arial' &&
+          !localStorage.getItem('memoria_sanitaria_narrow_default_v1')
+        ) {
+          merged.tipografia = 'narrow';
+          localStorage.setItem('memoria_sanitaria_narrow_default_v1', '1');
         }
         merged.eett = createDefaultEettConfig(
           parsed.eett && typeof parsed.eett === 'object'

@@ -370,6 +370,65 @@ export function calculateProject(project: ProjectData): ProjectCalculations {
   };
 }
 
+export function getCapacidadTotalTratamientoLitros(project: ProjectData): number {
+  if (
+    typeof project.capacidadTotalTratamientoLitros === 'number' &&
+    Number.isFinite(project.capacidadTotalTratamientoLitros) &&
+    project.capacidadTotalTratamientoLitros > 0
+  ) {
+    return project.capacidadTotalTratamientoLitros;
+  }
+
+  // Fallback for already-saved projects where model name carries total capacity (e.g. ROTOPLASTIC 2500 with 2200 L useful)
+  const modelo = (project.modeloTratamiento || '').trim();
+  const match = modelo.match(/(?:rotoplastic|bioplastic|fosa|ptas|estanque)\D*(\d{3,5})/i);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (Number.isFinite(parsed) && parsed >= (project.volumenUtilDisponibleLitros || 0)) {
+      return parsed;
+    }
+  }
+
+  return Math.max(0, project.volumenUtilDisponibleLitros || 0);
+}
+
+export function formatTratamientoElementoTexto(
+  project: ProjectData,
+  tipoOverride?: ProjectData['tipoTratamiento']
+): string {
+  const tipo = tipoOverride ?? project.tipoTratamiento;
+  if (tipo === 'ninguno') return '';
+
+  const tipoLabel =
+    tipo === 'planta_prefabricada'
+      ? 'PLANTA DE TRATAMIENTO PREFABRICADA'
+      : tipo === 'fosa_obra'
+      ? 'FOSA SÉPTICA IN SITU'
+      : 'FOSA SÉPTICA PREFABRICADA';
+
+  const rawModel = (project.modeloTratamiento || '').trim().toUpperCase();
+  let nombre = rawModel
+    .replace(
+      /^(?:PLANTA\s+DE\s+TRATAMIENTO(?:\s+PREFABRICADA)?|FOSA\s+S[ÉE]PTICA(?:\s+PREFABRICADA|\s+IN\s+SITU)?|FOSA)\s*/i,
+      ''
+    )
+    .trim();
+
+  if (tipo === 'fosa_obra') {
+    nombre = nombre.replace(/\bIN\s+SITU\b/gi, '').replace(/\s+/g, ' ').trim();
+  }
+
+  // Avoid repeating bare volume like "2500 L" right before "DE 2.500 LITROS"
+  if (/^\d[\d.,]*\s*(?:L|LT|LTS|LITROS|M3)$/i.test(nombre)) {
+    nombre = '';
+  }
+
+  const capTotal = getCapacidadTotalTratamientoLitros(project);
+  const capTexto = capTotal > 0 ? `DE ${fmtInt(capTotal)} LITROS` : '';
+
+  return [tipoLabel, nombre, capTexto].filter(Boolean).join(' ');
+}
+
 export function buildPuntoConexionTexto(project: ProjectData): {
   prefijo: string;
   destacado: string;
@@ -426,12 +485,9 @@ export function buildPuntoConexionTexto(project: ProjectData): {
     );
   }
 
-  if (project.tipoTratamiento === 'planta_prefabricada') {
-    componentes.push('PLANTA DE TRATAMIENTO PREFABRICADA');
-  } else if (project.tipoTratamiento === 'fosa_prefabricada') {
-    componentes.push('FOSA SÉPTICA PREFABRICADA');
-  } else if (project.tipoTratamiento === 'fosa_obra') {
-    componentes.push('FOSA SÉPTICA DE HORMIGÓN / ALBAÑILERÍA');
+  if (project.tipoTratamiento !== 'ninguno') {
+    const tratTxt = formatTratamientoElementoTexto(project);
+    if (tratTxt) componentes.push(tratTxt);
   }
 
   if (project.incluirCamaraContacto) {

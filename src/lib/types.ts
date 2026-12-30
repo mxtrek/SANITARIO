@@ -202,7 +202,8 @@ export interface ProjectData {
   sistemaTratamientoDescripcion: string;
   dotacion: number; // L/hab/dia (or unit)
   porcentajeLodos: number; // default 20
-  volumenUtilDisponibleLitros: number; // e.g. 3000
+  volumenUtilDisponibleLitros: number; // e.g. 3000 (or 2200 useful for Rotoplastic 2500)
+  capacidadTotalTratamientoLitros?: number; // e.g. 2500 total capacity
   frecuenciaLimpiezaTratamiento: string; // e.g. "una vez al año"
 
   incluirCamaraContacto: boolean;

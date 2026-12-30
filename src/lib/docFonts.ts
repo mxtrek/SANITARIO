@@ -85,11 +85,17 @@ export function getDocFontSpec(id?: TipografiaDoc): DocFontSpec {
 
 type NarrowStyleKey = 'normal' | 'bold' | 'italic' | 'bolditalic';
 
+interface FontAsset {
+  buffer: ArrayBuffer;
+  base64: string;
+  fileName: string;
+}
+
 interface LoadedNarrowFonts {
-  normal: { buffer: ArrayBuffer; base64: string; fileName: string } | null;
-  bold: { buffer: ArrayBuffer; base64: string; fileName: string } | null;
-  italic: { buffer: ArrayBuffer; base64: string; fileName: string } | null;
-  bolditalic: { buffer: ArrayBuffer; base64: string; fileName: string } | null;
+  normal: FontAsset | null;
+  bold: FontAsset | null;
+  italic: FontAsset | null;
+  bolditalic: FontAsset | null;
 }
 
 const FONT_CANDIDATES: Record<NarrowStyleKey, string[]> = {
@@ -142,25 +148,42 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-async function fetchFirstAvailableFont(
-  candidates: string[]
-): Promise<{ buffer: ArrayBuffer; base64: string; fileName: string } | null> {
-  const baseUrl = import.meta.env.BASE_URL || './';
-  for (const fileName of candidates) {
+function buildFontUrls(fileName: string): string[] {
+  const urls = new Set<string>();
+  if (typeof document !== 'undefined' && document.baseURI) {
     try {
-      const res = await fetch(`${baseUrl}fonts/${fileName}`, { cache: 'force-cache' });
-      if (!res.ok) continue;
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('text/html')) continue;
-      const buffer = await res.arrayBuffer();
-      if (!isValidTrueTypeOrOpenType(buffer)) continue;
-      return {
-        buffer,
-        base64: arrayBufferToBase64(buffer),
-        fileName,
-      };
+      urls.add(new URL(`fonts/${fileName}`, document.baseURI).href);
     } catch {
-      // Try next candidate
+      // ignore invalid baseURI
+    }
+  }
+  const baseUrl = import.meta.env.BASE_URL || './';
+  const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  urls.add(`${normalizedBase}fonts/${fileName}`);
+  urls.add(`./fonts/${fileName}`);
+  urls.add(`/fonts/${fileName}`);
+  return Array.from(urls);
+}
+
+async function fetchFirstAvailableFont(candidates: string[]): Promise<FontAsset | null> {
+  for (const fileName of candidates) {
+    const urls = buildFontUrls(fileName);
+    for (const url of urls) {
+      try {
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (!res.ok) continue;
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('text/html')) continue;
+        const buffer = await res.arrayBuffer();
+        if (!isValidTrueTypeOrOpenType(buffer)) continue;
+        return {
+          buffer,
+          base64: arrayBufferToBase64(buffer),
+          fileName,
+        };
+      } catch {
+        // Try next URL / candidate
+      }
     }
   }
   return null;
@@ -174,6 +197,8 @@ function loadNarrowFontFiles(): Promise<LoadedNarrowFonts> {
     cachedNarrowPromise = (async () => {
       const normal = await fetchFirstAvailableFont(FONT_CANDIDATES.normal);
       if (!normal) {
+        // Do NOT permanently cache a failed lookup so future exports can retry cleanly
+        cachedNarrowPromise = null;
         return { normal: null, bold: null, italic: null, bolditalic: null };
       }
       const [bold, italic, bolditalic] = await Promise.all([
@@ -199,7 +224,7 @@ export function loadCustomWebFonts(): void {
 
   void loadNarrowFontFiles().then(async (fonts) => {
     const entries: Array<{
-      data: { buffer: ArrayBuffer } | null;
+      data: FontAsset | null;
       weight: string;
       style: string;
     }> = [
@@ -250,10 +275,7 @@ export async function ensureCustomPdfFont(
   const boldItalicAsset = fonts.bolditalic ?? boldAsset;
 
   const addedFiles = new Set<string>();
-  const registerStyle = (
-    asset: { base64: string; fileName: string },
-    style: NarrowStyleKey
-  ) => {
+  const registerStyle = (asset: FontAsset, style: NarrowStyleKey) => {
     if (!addedFiles.has(asset.fileName)) {
       doc.addFileToVFS(asset.fileName, asset.base64);
       addedFiles.add(asset.fileName);
@@ -266,6 +288,7 @@ export async function ensureCustomPdfFont(
     registerStyle(boldAsset, 'bold');
     registerStyle(italicAsset, 'italic');
     registerStyle(boldItalicAsset, 'bolditalic');
+    doc.setFont(family, 'normal');
     return family;
   } catch {
     return spec.pdfFont;

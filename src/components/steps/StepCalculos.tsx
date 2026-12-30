@@ -1,5 +1,10 @@
 import { AlertTriangle, CheckCircle2, Plus, Trash2 } from 'lucide-react';
-import { calculateProject, fmtInt, fmtNum } from '../../lib/calculations';
+import {
+  calculateProject,
+  fmtInt,
+  fmtNum,
+  getCapacidadTotalTratamientoLitros,
+} from '../../lib/calculations';
 import {
   ARTEFACTOS_CATALOGO,
   DOTACIONES_ANEXO_4,
@@ -821,6 +826,7 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                   onChange({
                     tipoTratamiento: preset.tipo,
                     modeloTratamiento: preset.modelo,
+                    capacidadTotalTratamientoLitros: preset.capacidadTotalLitros,
                     volumenUtilDisponibleLitros: preset.volumenLitros,
                     sistemaTratamientoDescripcion: preset.descripcion,
                   });
@@ -835,14 +841,44 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
               </select>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div className="col-span-2 md:col-span-1">
                 <label className={labelCls}>Modelo / nombre</label>
                 <input
                   type="text"
                   className={textInputCls}
                   value={project.modeloTratamiento}
                   onChange={(e) => onChange({ modeloTratamiento: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Cap. total (L)</label>
+                <input
+                  type="number"
+                  min={100}
+                  step={100}
+                  className={inputCls}
+                  value={getCapacidadTotalTratamientoLitros(project)}
+                  onChange={(e) =>
+                    onChange({
+                      capacidadTotalTratamientoLitros: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Vol. útil (L)</label>
+                <input
+                  type="number"
+                  min={100}
+                  step={100}
+                  className={inputCls}
+                  value={project.volumenUtilDisponibleLitros}
+                  onChange={(e) =>
+                    onChange({
+                      volumenUtilDisponibleLitros: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
                 />
               </div>
               <div>
@@ -869,21 +905,6 @@ export function StepCalculos({ project, onChange }: StepCalculosProps) {
                   value={project.porcentajeLodos}
                   onChange={(e) =>
                     onChange({ porcentajeLodos: Math.max(0, Number(e.target.value) || 0) })
-                  }
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Vol. útil equipo (L)</label>
-                <input
-                  type="number"
-                  min={100}
-                  step={100}
-                  className={inputCls}
-                  value={project.volumenUtilDisponibleLitros}
-                  onChange={(e) =>
-                    onChange({
-                      volumenUtilDisponibleLitros: Math.max(0, Number(e.target.value) || 0),
-                    })
                   }
                 />
               </div>

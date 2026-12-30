@@ -28,53 +28,59 @@ function buildVCard(project: ProjectData): string {
     .join('\n');
 }
 
+function estimateTableRowPx(row: string[], borderless: boolean): number {
+  const descLen = row[1]?.length ?? 20;
+  const chars = borderless ? 76 : 64;
+  const lines = Math.max(1, Math.ceil(descLen / chars));
+  return borderless ? Math.max(15, lines * 13.5 + 2.5) : Math.max(20, lines * 14.5 + 6);
+}
+
 function estimateBlockHeightPx(block: EettBlock): number {
-  const charsPerLine = 84;
-  const lineH = 16.5;
+  const charsPerLine = 96;
+  const lineH = 15.2;
 
   switch (block.type) {
     case 'sectionHeading':
-      return 30;
-    case 'subHeading':
-      return 26;
-    case 'plainHeading':
       return 24;
+    case 'subHeading':
+      return 21;
+    case 'plainHeading':
+      return 20;
     case 'paragraph': {
       const len = block.runs.reduce((acc, r) => acc + r.text.length, 0);
       const lines = Math.max(1, Math.ceil(len / charsPerLine));
-      return lines * lineH + 10;
+      return lines * lineH + 7;
     }
     case 'bullets': {
       return (
         block.items.reduce(
-          (sum, item) => sum + Math.max(1, Math.ceil(item.length / (charsPerLine - 6))) * lineH + 3,
+          (sum, item) => sum + Math.max(1, Math.ceil(item.length / (charsPerLine - 6))) * lineH + 2,
           0
-        ) + 8
+        ) + 6
       );
     }
     case 'letterList': {
-      let h = 6;
+      let h = 4;
       for (const it of block.items) {
-        h += Math.max(1, Math.ceil(it.text.length / (charsPerLine - 8))) * lineH + 5;
+        h += Math.max(1, Math.ceil(it.text.length / (charsPerLine - 8))) * lineH + 4;
         if (it.subBullets) {
           for (const sb of it.subBullets) {
-            h += Math.max(1, Math.ceil(sb.length / (charsPerLine - 12))) * lineH + 3;
+            h += Math.max(1, Math.ceil(sb.length / (charsPerLine - 12))) * lineH + 2;
           }
         }
         if (it.tableAfter) {
-          h += 28 + it.tableAfter.rows.length * 22 + (it.tableAfter.captionAfter ? 22 : 0) + 12;
+          h += 24 + it.tableAfter.rows.length * 20 + (it.tableAfter.captionAfter ? 18 : 0) + 8;
         }
       }
       return h;
     }
     case 'table': {
-      let rowH = 24;
+      const borderless = Boolean(block.borderless);
+      let rowH = block.hideHeader ? 0 : borderless ? 17 : 22;
       for (const row of block.rows) {
-        const descLen = row[1]?.length ?? 20;
-        const lines = Math.max(1, Math.ceil(descLen / 60));
-        rowH += Math.max(20, lines * 14.5 + 7);
+        rowH += estimateTableRowPx(row, borderless);
       }
-      return rowH + 12;
+      return rowH + (borderless ? 6 : 10);
     }
   }
 }
@@ -231,6 +237,49 @@ function renderEettBlock(block: EettBlock, idx: number, compact = false): React.
       );
     case 'table': {
       const tableW = block.compactWidth ? 'w-[440px] mx-auto' : 'w-full';
+      if (block.borderless) {
+        return (
+          <div key={idx} className="py-0.5">
+            <table className={`${tableW} border-collapse text-[10.5px] leading-[1.28] bg-white`}>
+              {!block.hideHeader && (
+                <thead>
+                  <tr>
+                    {block.headers.map((h, hi) => (
+                      <th
+                        key={hi}
+                        style={
+                          block.colWidths?.[hi] ? { width: `${block.colWidths[hi]}%` } : undefined
+                        }
+                        className="pr-2 pl-0 pt-0.5 pb-1 font-bold text-left bg-white"
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody>
+                {block.rows.map((row, ri) => (
+                  <tr key={ri}>
+                    {row.map((cell, ci) => (
+                      <td
+                        key={ci}
+                        style={
+                          block.colWidths?.[ci] ? { width: `${block.colWidths[ci]}%` } : undefined
+                        }
+                        className="pr-2 pl-0 py-[1.5px] bg-white align-top text-left"
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+
       return (
         <div key={idx} className="py-1">
           <table
@@ -308,13 +357,13 @@ export function EettPreview({ project, zoom = 0.72 }: EettPreviewProps) {
 
   const isA4 = project.formatoPapel === 'a4';
   const fontSpec = getDocFontSpec(project.tipografia);
-  const pageCapacity = isA4 ? 830 : 765;
-  const coverOverhead = 38 + docModel.coverLines.length * 17 + 16;
-  const signatureHeight = project.incluirQR ? 215 : 115;
+  const pageCapacity = isA4 ? 875 : 805;
+  const coverOverhead = 32 + docModel.coverLines.length * 15.5 + 12;
+  const signatureHeight = project.incluirQR ? 205 : 110;
 
   const flatBlocks = expandSplittableBlocks(docModel.blocks);
 
-  // Pack blocks into balanced pages without orphan headings
+  // Pack blocks into balanced pages without orphan headings or wasted blank gaps
   const pagesData: Array<{
     isFirst: boolean;
     blocks: EettBlock[];
@@ -342,17 +391,58 @@ export function EettPreview({ project, zoom = 0.72 }: EettPreviewProps) {
     const b = flatBlocks[i];
     const h = estimateBlockHeightPx(b);
 
+    // Split long borderless norms tables cleanly across pages instead of leaving blank space
+    if (b.type === 'table' && b.borderless && curBlocks.length > 0 && curUsed + h > pageCapacity) {
+      let remaining = pageCapacity - curUsed;
+      let startRow = 0;
+      let firstChunk = true;
+
+      // If not even header + 2 rows fit, move entire table to next page
+      const minFit = 17 + estimateTableRowPx(b.rows[0] ?? [], true) + estimateTableRowPx(b.rows[1] ?? [], true);
+      if (remaining < minFit) {
+        pushPage(false, curUsed > pageCapacity * 0.96);
+        remaining = pageCapacity;
+      }
+
+      while (startRow < b.rows.length) {
+        let chunkH = firstChunk ? 17 : 4;
+        let endRow = startRow;
+        while (endRow < b.rows.length) {
+          const rh = estimateTableRowPx(b.rows[endRow], true);
+          if (endRow > startRow && chunkH + rh > remaining) break;
+          chunkH += rh;
+          endRow++;
+        }
+
+        curBlocks.push({
+          ...b,
+          rows: b.rows.slice(startRow, endRow),
+          hideHeader: !firstChunk,
+        });
+        curUsed += chunkH + 4;
+        startRow = endRow;
+        firstChunk = false;
+
+        if (startRow < b.rows.length) {
+          pushPage(false, false);
+          remaining = pageCapacity;
+        }
+      }
+      continue;
+    }
+
     // Keep heading glued to the next content block so no heading is stranded at bottom
     let lookAheadH = h;
     if (isHeadingBlock(b) && i + 1 < flatBlocks.length) {
-      lookAheadH += Math.min(95, estimateBlockHeightPx(flatBlocks[i + 1]));
-      if (isHeadingBlock(flatBlocks[i + 1]) && i + 2 < flatBlocks.length) {
-        lookAheadH += Math.min(70, estimateBlockHeightPx(flatBlocks[i + 2]));
+      const next = flatBlocks[i + 1];
+      lookAheadH += Math.min(68, estimateBlockHeightPx(next));
+      if (isHeadingBlock(next) && i + 2 < flatBlocks.length) {
+        lookAheadH += Math.min(54, estimateBlockHeightPx(flatBlocks[i + 2]));
       }
     }
 
     if (curBlocks.length > 0 && curUsed + lookAheadH > pageCapacity) {
-      // Allow mild compaction (~10%) if it prevents a tiny orphan
+      // Allow mild compaction (~8%) if it prevents a tiny orphan
       if (curUsed + lookAheadH <= pageCapacity * 1.08 && !isHeadingBlock(b)) {
         curBlocks.push(b);
         curUsed += h * 0.9;
@@ -367,7 +457,7 @@ export function EettPreview({ project, zoom = 0.72 }: EettPreviewProps) {
     }
   }
 
-  // Place signatures on current page if they fit (with up to 15% compaction allowance)
+  // Place signatures on current page if they fit (with up to 12% compaction allowance)
   if (curUsed + signatureHeight <= pageCapacity * 1.12) {
     pushPage(true, curUsed + signatureHeight > pageCapacity);
   } else {
@@ -404,7 +494,7 @@ export function EettPreview({ project, zoom = 0.72 }: EettPreviewProps) {
           className="pdf-paper mx-auto flex flex-col justify-between pl-[110px] pr-[72px] py-[44px] text-[12px]"
         >
           {/* Header identical to Memoria */}
-          <div className="flex items-start justify-between gap-6 mb-11">
+          <div className="flex items-start justify-between gap-6 mb-8">
             <RedLogoBox
               texto={project.logoTexto}
               imageDataUrl={project.logoImageDataUrl}
@@ -425,16 +515,16 @@ export function EettPreview({ project, zoom = 0.72 }: EettPreviewProps) {
           </div>
 
           {/* Body */}
-          <div className={`flex-1 ${pg.compact ? 'space-y-1.5' : 'space-y-2'}`}>
+          <div className={`flex-1 ${pg.compact ? 'space-y-1' : 'space-y-1.5'}`}>
             {pg.isFirst && (
               <>
-                <div className="mb-3">
+                <div className="mb-2">
                   <h1 className="text-[13.5px] font-bold underline underline-offset-2 tracking-tight">
                     {docModel.docTitle}
                   </h1>
                 </div>
-                <div className="flex justify-end mb-4">
-                  <div className="w-[46%] text-[11.5px] leading-[1.35] text-black">
+                <div className="flex justify-end mb-2.5">
+                  <div className="w-[46%] text-[11.5px] leading-[1.3] text-black">
                     {docModel.coverLines.map((line, li) => (
                       <div key={li} className={li === 0 ? 'font-bold text-[12px]' : ''}>
                         {line}

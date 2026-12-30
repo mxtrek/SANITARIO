@@ -348,13 +348,21 @@ export async function generateEettWord(project: ProjectData): Promise<void> {
     rows: string[][],
     colWidthsPct?: number[],
     compactWidth = false,
-    centerAll = false
+    centerAll = false,
+    borderless = false,
+    compactRows = false
   ): Table => {
     const tableW = compactWidth ? Math.min(6800, contentWidthDxa) : contentWidthDxa;
     const widths =
       colWidthsPct && colWidthsPct.length === headers.length
         ? colWidthsPct.map((p) => Math.round((tableW * p) / 100))
         : headers.map(() => Math.round(tableW / headers.length));
+    const margins = borderless
+      ? { top: 15, bottom: 15, left: 20, right: 60 }
+      : compactRows
+      ? { top: 25, bottom: 25, left: 60, right: 60 }
+      : CELL_MARGINS;
+    const cellBorders = borderless ? NO_TABLE_BORDERS : undefined;
 
     const headerRow = new TableRow({
       tableHeader: true,
@@ -363,14 +371,21 @@ export async function generateEettWord(project: ProjectData): Promise<void> {
         (h, i) =>
           new TableCell({
             width: { size: widths[i], type: WidthType.DXA },
-            margins: CELL_MARGINS,
-            verticalAlign: VerticalAlign.CENTER,
+            margins,
+            borders: cellBorders,
+            verticalAlign: borderless ? VerticalAlign.TOP : VerticalAlign.CENTER,
             children: [
               new Paragraph({
                 alignment: centerAll ? AlignmentType.CENTER : AlignmentType.LEFT,
-                spacing: { before: 0, after: 0 },
+                spacing: { before: 0, after: borderless ? 30 : 0 },
                 children: [
-                  new TextRun({ text: h, font: FONT, size: 18, bold: true, color: '000000' }),
+                  new TextRun({
+                    text: h,
+                    font: FONT,
+                    size: borderless ? 17 : 18,
+                    bold: true,
+                    color: '000000',
+                  }),
                 ],
               }),
             ],
@@ -386,14 +401,20 @@ export async function generateEettWord(project: ProjectData): Promise<void> {
             (cell, i) =>
               new TableCell({
                 width: { size: widths[i], type: WidthType.DXA },
-                margins: CELL_MARGINS,
-                verticalAlign: VerticalAlign.CENTER,
+                margins,
+                borders: cellBorders,
+                verticalAlign: borderless ? VerticalAlign.TOP : VerticalAlign.CENTER,
                 children: [
                   new Paragraph({
                     alignment: centerAll ? AlignmentType.CENTER : AlignmentType.LEFT,
                     spacing: { before: 0, after: 0 },
                     children: [
-                      new TextRun({ text: cell, font: FONT, size: 17, color: '000000' }),
+                      new TextRun({
+                        text: cell,
+                        font: FONT,
+                        size: borderless ? 16 : 17,
+                        color: '000000',
+                      }),
                     ],
                   }),
                 ],
@@ -406,7 +427,7 @@ export async function generateEettWord(project: ProjectData): Promise<void> {
       width: { size: tableW, type: WidthType.DXA },
       alignment: AlignmentType.CENTER,
       layout: TableLayoutType.FIXED,
-      borders: ALL_GRID_BORDERS,
+      borders: borderless ? NO_TABLE_BORDERS : ALL_GRID_BORDERS,
       rows: [headerRow, ...bodyRows],
     });
   };
@@ -632,10 +653,12 @@ export async function generateEettWord(project: ProjectData): Promise<void> {
             block.rows,
             block.colWidths,
             Boolean(block.compactWidth),
-            Boolean(block.centerAll)
+            Boolean(block.centerAll),
+            Boolean(block.borderless),
+            Boolean(block.compactRows)
           )
         );
-        children.push(new Paragraph({ spacing: { before: 0, after: 90 }, children: [] }));
+        children.push(new Paragraph({ spacing: { before: 0, after: block.borderless ? 60 : 90 }, children: [] }));
         break;
     }
   };

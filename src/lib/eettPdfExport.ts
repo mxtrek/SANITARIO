@@ -165,8 +165,8 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
   const marginL = 32;
   const marginR = 20;
   const contentW = pageW - marginL - marginR;
-  const topStart = 44;
-  const bottomLimit = pageH - 24;
+  const topStart = 40;
+  const bottomLimit = pageH - 21;
 
   let y = topStart;
 
@@ -185,10 +185,10 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
     text: string,
     x: number,
     maxW: number,
-    fontSize = 9,
+    fontSize = 8.9,
     bold = false,
-    lineH = 4.15,
-    afterGap = 1.8
+    lineH = 3.85,
+    afterGap = 1.4
   ) => {
     doc.setFont(pdfFont, bold ? 'bold' : 'normal');
     doc.setFontSize(fontSize);
@@ -206,7 +206,7 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
     y += afterGap;
   };
 
-  const writeRichParagraph = (runs: EettTextRun[], fontSize = 9, lineH = 4.15, afterGap = 2.0) => {
+  const writeRichParagraph = (runs: EettTextRun[], fontSize = 8.9, lineH = 3.85, afterGap = 1.5) => {
     if (runs.length === 1) {
       writePlainLines(runs[0].text, marginL, contentW, fontSize, Boolean(runs[0].bold), lineH, afterGap);
       return;
@@ -232,16 +232,29 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
     rows: string[][],
     colWidthsPct?: number[],
     compactWidth = false,
-    centerAll = false
+    centerAll = false,
+    borderless = false,
+    compactRows = false
   ) => {
     const availH = bottomLimit - y;
-    const estH = 8 + rows.length * 6.5;
-    // Slight readable compaction if table almost fits remaining page height
-    const compact = estH > availH && estH * 0.82 <= availH;
-    if (estH > availH && !compact && y > topStart + 18) {
-      newPage();
+    const rowEst = borderless || compactRows ? 4.4 : 6.0;
+    const estH = 6 + rows.length * rowEst;
+
+    if (borderless) {
+      // Allow multi-row borderless norms tables to start immediately on current page
+      // and flow seamlessly across pages via autoTable (only break if < 15 mm left)
+      if (availH < 15 && y > topStart + 12) {
+        newPage();
+      }
+    } else {
+      // For compact bordered data tables, keep together only when remaining space is small
+      const compact = estH > availH && estH * 0.78 <= availH;
+      if (estH > availH && !compact && availH < 34 && y > topStart + 16) {
+        newPage();
+      }
     }
 
+    const compact = !borderless && estH > bottomLimit - y && estH * 0.78 <= bottomLimit - y;
     const tableW = compactWidth ? Math.min(118, contentW) : contentW;
     const leftM = marginL + (contentW - tableW) / 2;
     const rightM = pageW - leftM - tableW;
@@ -262,31 +275,41 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
 
     autoTable(doc, {
       startY: y,
-      margin: { left: leftM, right: rightM, top: topStart, bottom: 24 },
+      margin: { left: leftM, right: rightM, top: topStart, bottom: 21 },
       tableWidth: tableW,
       head: [headers],
       body: rows,
-      theme: 'grid',
+      theme: borderless ? 'plain' : 'grid',
+      showHead: borderless ? 'firstPage' : 'everyPage',
+      rowPageBreak: 'avoid',
       styles: {
         font: pdfFont,
-        fontSize: compact ? 7.6 : 8.2,
-        cellPadding: compact ? { top: 1.1, bottom: 1.1, left: 2.0, right: 2.0 } : { top: 1.6, bottom: 1.6, left: 2.4, right: 2.4 },
+        fontSize: borderless || compactRows ? 8.1 : compact ? 7.6 : 8.2,
+        cellPadding: borderless
+          ? { top: 0.55, bottom: 0.55, left: 0.4, right: 1.8 }
+          : compact || compactRows
+          ? { top: 1.0, bottom: 1.0, left: 1.8, right: 1.8 }
+          : { top: 1.4, bottom: 1.4, left: 2.2, right: 2.2 },
         textColor: [0, 0, 0],
         fillColor: [255, 255, 255],
-        lineColor: [0, 0, 0],
-        lineWidth: 0.2,
-        valign: 'middle',
+        lineColor: borderless ? [255, 255, 255] : [0, 0, 0],
+        lineWidth: borderless ? 0 : 0.2,
+        valign: borderless ? 'top' : 'middle',
       },
       headStyles: {
+        font: pdfFont,
         fillColor: [255, 255, 255],
         textColor: [0, 0, 0],
         fontStyle: 'bold',
         halign: centerAll ? 'center' : 'left',
+        cellPadding: borderless
+          ? { top: 0.5, bottom: 1.1, left: 0.4, right: 1.8 }
+          : undefined,
       },
       columnStyles,
     });
 
-    y = (doc.lastAutoTable?.finalY ?? y + 20) + 3.5;
+    y = (doc.lastAutoTable?.finalY ?? y + 16) + (borderless ? 2.2 : 3.0);
   };
 
   // Title on Page 1
@@ -298,7 +321,7 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
   doc.line(marginL, y + 1.0, marginL + Math.min(titleW, contentW), y + 1.0);
-  y += 8.5;
+  y += 6.5;
 
   // Right-side cover metadata block
   const coverX = marginL + contentW * 0.54;
@@ -308,44 +331,44 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
     const wrapped = doc.splitTextToSize(line, contentW * 0.46) as string[];
     for (const wl of wrapped) {
       doc.text(wl, coverX, y);
-      y += 4.2;
+      y += 3.85;
     }
   });
-  y += 4;
+  y += 2.5;
 
   const renderBlock = (block: EettBlock) => {
     switch (block.type) {
       case 'sectionHeading':
-        ensureSpace(22);
-        y += 2.2;
+        ensureSpace(15);
+        y += 1.6;
         doc.setFont(pdfFont, 'bold');
         doc.setFontSize(9.5);
         doc.text(block.number, marginL, y);
         doc.text(block.title, marginL + 10, y);
-        y += 5.2;
+        y += 4.4;
         break;
 
       case 'subHeading':
-        ensureSpace(18);
-        y += 1.6;
+        ensureSpace(13);
+        y += 1.2;
         doc.setFont(pdfFont, 'bold');
         doc.setFontSize(9.2);
         doc.text(block.number, marginL, y);
         doc.text(block.title, marginL + 10, y);
-        y += 4.8;
+        y += 4.1;
         break;
 
       case 'plainHeading':
-        ensureSpace(16);
-        y += 1.4;
+        ensureSpace(12);
+        y += 1.0;
         doc.setFont(pdfFont, 'bold');
         doc.setFontSize(9.2);
         doc.text(block.title, marginL, y);
-        y += 4.8;
+        y += 4.1;
         break;
 
       case 'paragraph':
-        writeRichParagraph(block.runs, 8.9, 4.1, 2.0);
+        writeRichParagraph(block.runs, 8.9, 3.85, 1.5);
         break;
 
       case 'bullets': {
@@ -356,20 +379,20 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
           doc.setFont(pdfFont, 'normal');
           doc.setFontSize(8.8);
           const lines = doc.splitTextToSize(item, textW) as string[];
-          if (y + Math.min(lines.length, 2) * 4.0 > bottomLimit) newPage();
+          if (y + Math.min(lines.length, 2) * 3.8 > bottomLimit) newPage();
           doc.text('•', bx, y);
           lines.forEach((ln, li) => {
-            if (y + 4.0 > bottomLimit) {
+            if (y + 3.8 > bottomLimit) {
               newPage();
               doc.setFont(pdfFont, 'normal');
               doc.setFontSize(8.8);
             }
             drawJustifiedPlainLine(doc, ln, bx + 4, y, textW, li === lines.length - 1);
-            y += 4.0;
+            y += 3.8;
           });
-          y += 0.8;
+          y += 0.55;
         }
-        y += 1.5;
+        y += 1.1;
         break;
       }
 
@@ -381,18 +404,18 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
           doc.setFont(pdfFont, 'normal');
           doc.setFontSize(8.8);
           const lines = doc.splitTextToSize(item.text, tw) as string[];
-          if (y + Math.min(lines.length, 2) * 4.05 > bottomLimit) newPage();
+          if (y + Math.min(lines.length, 2) * 3.85 > bottomLimit) newPage();
           doc.text(item.letter, lx, y);
           lines.forEach((ln, li) => {
-            if (y + 4.05 > bottomLimit) {
+            if (y + 3.85 > bottomLimit) {
               newPage();
               doc.setFont(pdfFont, 'normal');
               doc.setFontSize(8.8);
             }
             drawJustifiedPlainLine(doc, ln, tx, y, tw, li === lines.length - 1);
-            y += 4.05;
+            y += 3.85;
           });
-          y += 1.0;
+          y += 0.7;
 
           if (item.subBullets && item.subBullets.length > 0) {
             const sbx = marginL + 17;
@@ -401,20 +424,20 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
               doc.setFont(pdfFont, 'normal');
               doc.setFontSize(8.7);
               const sbLines = doc.splitTextToSize(sb, sbw) as string[];
-              if (y + Math.min(sbLines.length, 2) * 3.95 > bottomLimit) newPage();
+              if (y + Math.min(sbLines.length, 2) * 3.75 > bottomLimit) newPage();
               doc.text('•', sbx, y);
               sbLines.forEach((sbl, sbi) => {
-                if (y + 3.95 > bottomLimit) {
+                if (y + 3.75 > bottomLimit) {
                   newPage();
                   doc.setFont(pdfFont, 'normal');
                   doc.setFontSize(8.7);
                 }
                 drawJustifiedPlainLine(doc, sbl, sbx + 4, y, sbw, sbi === sbLines.length - 1);
-                y += 3.95;
+                y += 3.75;
               });
-              y += 0.7;
+              y += 0.5;
             }
-            y += 0.8;
+            y += 0.6;
           }
 
           if (item.tableAfter) {
@@ -426,11 +449,11 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
               true
             );
             if (item.tableAfter.captionAfter) {
-              writePlainLines(item.tableAfter.captionAfter, marginL + 14, contentW - 14, 8.7, false, 4.0, 2.0);
+              writePlainLines(item.tableAfter.captionAfter, marginL + 14, contentW - 14, 8.7, false, 3.8, 1.5);
             }
           }
         }
-        y += 1.2;
+        y += 0.9;
         break;
       }
 
@@ -440,7 +463,9 @@ export async function generateEettPdf(project: ProjectData): Promise<void> {
           block.rows,
           block.colWidths,
           Boolean(block.compactWidth),
-          Boolean(block.centerAll)
+          Boolean(block.centerAll),
+          Boolean(block.borderless),
+          Boolean(block.compactRows)
         );
         break;
     }
