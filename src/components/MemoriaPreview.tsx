@@ -775,7 +775,7 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
               </table>
             </div>
 
-            {project.sistemaTratamientoDescripcion && (
+            {isPlanta && project.sistemaTratamientoDescripcion && (
               <p className="text-[11.5px] leading-[1.35]">
                 Los detalles técnicos del funcionamiento de {project.modeloTratamiento.toUpperCase()} y de la calidad del efluente se exponen en un documento adjunto entregado por el fabricante. {project.sistemaTratamientoDescripcion}
               </p>

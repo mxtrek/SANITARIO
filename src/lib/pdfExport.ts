@@ -1024,7 +1024,10 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
     });
     y = (doc.lastAutoTable?.finalY ?? y + 40) + 5;
 
-    if (project.sistemaTratamientoDescripcion.trim()) {
+    if (
+      project.tipoTratamiento === 'planta_prefabricada' &&
+      project.sistemaTratamientoDescripcion.trim()
+    ) {
       addParagraph(
         `Los detalles técnicos del funcionamiento de ${project.modeloTratamiento.toUpperCase()} y de la calidad del efluente se exponen en ficha adjunta del fabricante. ${project.sistemaTratamientoDescripcion}`,
         4.3,

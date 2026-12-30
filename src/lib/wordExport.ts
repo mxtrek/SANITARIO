@@ -1514,7 +1514,10 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
       })
     );
 
-    if (project.sistemaTratamientoDescripcion.trim()) {
+    if (
+      project.tipoTratamiento === 'planta_prefabricada' &&
+      project.sistemaTratamientoDescripcion.trim()
+    ) {
       docChildren.push(
         makeBodyParagraph(
           `Los detalles técnicos del funcionamiento de ${project.modeloTratamiento.toUpperCase()} y de la calidad del efluente se exponen en ficha adjunta del fabricante. ${project.sistemaTratamientoDescripcion}`,

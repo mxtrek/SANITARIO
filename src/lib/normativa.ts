@@ -519,6 +519,13 @@ export const PRESETS_TRATAMIENTO = [
     descripcion: 'Fosa séptica prefabricada impermeable con cámara de sedimentación y digestión anaeróbica.',
   },
   {
+    label: 'FOSA SEPTICA ROTOPLASTIC 2500 DE 2.200 L ÚTILES',
+    tipo: 'fosa_prefabricada' as const,
+    modelo: 'ROTOPLASTIC 2500',
+    volumenLitros: 2200,
+    descripcion: 'Fosa séptica prefabricada en polietileno (PEAD) Rotoplastic 2500 con volumen útil de 2.200 litros.',
+  },
+  {
     label: 'Fosa Séptica Prefabricada 2.500 L',
     tipo: 'fosa_prefabricada' as const,
     modelo: 'FOSA 2500 L',
