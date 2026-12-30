@@ -187,7 +187,17 @@ export function StepSolucion({ project, onChange }: StepSolucionProps) {
                 <input
                   type="checkbox"
                   checked={project.camarasPrefabs}
-                  onChange={(e) => onChange({ camarasPrefabs: e.target.checked })}
+                  onChange={(e) =>
+                    onChange({
+                      camarasPrefabs: e.target.checked,
+                      eett: {
+                        ...project.eett,
+                        solucionCamarasInspeccion: e.target.checked
+                          ? 'prefab_hormigon'
+                          : 'in_situ',
+                      },
+                    })
+                  }
                   className="accent-slate-900"
                 />
                 Prefabricadas
@@ -291,7 +301,15 @@ export function StepSolucion({ project, onChange }: StepSolucionProps) {
               <input
                 type="checkbox"
                 checked={project.incluirCamaraContacto}
-                onChange={(e) => onChange({ incluirCamaraContacto: e.target.checked })}
+                onChange={(e) =>
+                  onChange({
+                    incluirCamaraContacto: e.target.checked,
+                    eett: {
+                      ...project.eett,
+                      incluirCloradoraDecloradora: e.target.checked,
+                    },
+                  })
+                }
                 className="mt-1 accent-slate-900"
               />
               <div>

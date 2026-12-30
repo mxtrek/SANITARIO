@@ -14,7 +14,7 @@ export type TipoCamaraInspeccion = 'rectangular' | 'circular';
 
 export type FormatoPapel = 'letter' | 'a4';
 
-export type TipografiaDoc = 'arial' | 'calibri' | 'verdana' | 'times' | 'cambria' | 'courier';
+export type TipografiaDoc = 'narrow' | 'arial' | 'calibri' | 'verdana' | 'times' | 'cambria' | 'courier';
 
 export type ArtefactoId =
   | 'wc'
@@ -100,6 +100,60 @@ export interface AnalisisPlanoResultado {
   }>;
   fileNames: string[];
   timestamp: string;
+}
+
+export type DocumentoActivo = 'memoria' | 'eett';
+
+export type EettCamaraInspeccionSolucion =
+  | 'prefab_hormigon'
+  | 'prefab_pead'
+  | 'in_situ';
+
+export type EettDesgrasadoraSolucion =
+  | 'in_situ'
+  | 'prefab_tipo_fosa'
+  | 'prefab_infraplast';
+
+export type EettTratamientoSolucion =
+  | 'auto'
+  | 'fosa_rotoplastic'
+  | 'planta_aquablock'
+  | 'fosa_in_situ';
+
+export type EettFiltroAguasGrisesModelo =
+  | 'aqua2use_ug_gwdd'
+  | 'prefab_generico'
+  | 'personalizado';
+
+export interface EettConfig {
+  formatoNormas: 'tabla' | 'lista';
+  marcaTuberia: string;
+  longitudTuboM: number;
+  tipoUnionTuberia: string;
+  solucionCamarasInspeccion: EettCamaraInspeccionSolucion;
+  solucionDesgrasadoras: EettDesgrasadoraSolucion;
+  detalleDesgrasadorasPrefab: string;
+  incluirAguasGrises: boolean;
+  modeloFiltroAguasGrises: EettFiltroAguasGrisesModelo;
+  nombreFiltroAguasGrisesCustom: string;
+  incluirEstanqueRiego: boolean;
+  capacidadEstanqueRiegoLitros: number;
+  incluirCloradoraDecloradora: boolean;
+  incluirDecloracion: boolean;
+  cloracionTabletasMes: number;
+  decloracionTabletasMes: number;
+  solucionTratamiento: EettTratamientoSolucion;
+  plantaMarca: string;
+  plantaRadierTexto: string;
+  plantaLineaAireDiamMm: number;
+  plantaLineaAireMaxM: number;
+  plantaLineaAireMaxCodos: number;
+  plantaRequerimientoElectrico: string;
+  incluirVentilaciones: boolean;
+  alturaVentilacionTechumbreM: number;
+  incluirPruebaBolaLuz: boolean;
+  textoDrenExtra: string;
+  notasAdicionalesEett: string;
 }
 
 export interface ProjectData {
@@ -190,4 +244,7 @@ export interface ProjectData {
   // Notas y texto adicional
   notas: string[];
   conclusionesExtra: string;
+
+  // Especificaciones Técnicas (EETT)
+  eett: EettConfig;
 }

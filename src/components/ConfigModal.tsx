@@ -151,7 +151,7 @@ export function ConfigModal({
               })}
             </div>
             <p className="text-[11px] text-slate-500">
-              En Word y en la vista previa se usa la fuente exacta seleccionada; en PDF se aplica su familia estándar equivalente (Helvética, Times o Courier).
+              Para <strong>Narrow</strong>, tanto la vista previa como los PDF (Memoria y EETT) incrustan directamente la fuente TrueType <strong>Archivo Narrow</strong> desde el proyecto.
             </p>
           </div>
         </div>

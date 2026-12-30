@@ -211,8 +211,18 @@ function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData {
     merged.notas = blank.notas;
   }
   if (!isValidTipografia(merged.tipografia)) {
-    merged.tipografia = 'arial';
+    merged.tipografia = 'narrow';
   }
+  merged.eett = {
+    ...blank.eett,
+    ...(rawObj.eett && typeof rawObj.eett === 'object'
+      ? (rawObj.eett as Partial<ProjectData['eett']>)
+      : {
+          solucionCamarasInspeccion: merged.camarasPrefabs ? 'prefab_hormigon' : 'in_situ',
+          solucionDesgrasadoras: merged.camarasPrefabs ? 'prefab_infraplast' : 'in_situ',
+          incluirCloradoraDecloradora: merged.incluirCamaraContacto,
+        }),
+  };
 
   return merged;
 }

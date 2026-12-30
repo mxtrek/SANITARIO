@@ -13,7 +13,8 @@ import {
   TABLA_TUBERIAS_PRINCIPALES,
   TABLA_TUBERIAS_SECUNDARIAS,
 } from './normativa';
-import { getDocFontSpec } from './docFonts';
+import { ensureCustomPdfFont } from './docFonts';
+import { drawJustifiedPlainLine, drawJustifiedRuns } from './pdfText';
 import type { ProjectData } from './types';
 
 interface JsPDFWithAutoTable extends jsPDF {
@@ -280,13 +281,13 @@ function drawAbsorptionCurveInPdf(
 
 export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   const calc = calculateProject(project);
-  const pdfFont = getDocFontSpec(project.tipografia).pdfFont;
   const format = project.formatoPapel === 'a4' ? 'a4' : 'letter';
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
     format,
   }) as JsPDFWithAutoTable;
+  const pdfFont = await ensureCustomPdfFont(doc, project.tipografia);
 
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -360,12 +361,14 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
     doc.setFont(pdfFont, 'normal');
     doc.setFontSize(9.2);
     doc.setTextColor(0, 0, 0);
-    const lines = doc.splitTextToSize(text, contentW);
-    for (const line of lines) {
+    const lines = doc.splitTextToSize(text, contentW) as string[];
+    lines.forEach((line, idx) => {
       ensureSpace(lineHeight + 2);
-      doc.text(line, marginL, y);
+      doc.setFont(pdfFont, 'normal');
+      doc.setFontSize(9.2);
+      drawJustifiedPlainLine(doc, line, marginL, y, contentW, idx === lines.length - 1);
       y += lineHeight;
-    }
+    });
     y += afterGap;
   };
 
@@ -461,42 +464,27 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
   // ================= 2. PUNTO DE CONEXIÓN =================
   addSectionHeading(calc.sections.puntoConexion, 'PUNTO DE CONEXIÓN');
   const pc = buildPuntoConexionTexto(project);
-  // Render mixed bold/normal paragraph matching exact template
-  const fullText = `${pc.prefijo}${pc.destacado}${pc.sufijo}`;
-  const pcLines = doc.splitTextToSize(fullText, contentW);
-  const boldStart = pc.prefijo.length;
-  const boldEnd = boldStart + pc.destacado.length;
-  let charCursor = 0;
-
-  doc.setFontSize(9.2);
-  for (const rawLine of pcLines) {
-    ensureSpace(5.5);
-    const lineStart = fullText.indexOf(rawLine, charCursor);
-    const actualStart = lineStart >= 0 ? lineStart : charCursor;
-    const lineEnd = actualStart + rawLine.length;
-    charCursor = lineEnd;
-
-    // Split line into segments by bold range
-    const segs: Array<{ text: string; bold: boolean }> = [];
-    if (lineEnd <= boldStart || actualStart >= boldEnd) {
-      segs.push({ text: rawLine, bold: false });
-    } else {
-      const b1 = Math.max(actualStart, boldStart) - actualStart;
-      const b2 = Math.min(lineEnd, boldEnd) - actualStart;
-      if (b1 > 0) segs.push({ text: rawLine.slice(0, b1), bold: false });
-      segs.push({ text: rawLine.slice(b1, b2), bold: true });
-      if (b2 < rawLine.length) segs.push({ text: rawLine.slice(b2), bold: false });
+  drawJustifiedRuns(
+    doc,
+    [
+      { text: pc.prefijo, bold: false },
+      { text: pc.destacado, bold: true },
+      { text: pc.sufijo, bold: false },
+    ],
+    {
+      x: marginL,
+      maxW: contentW,
+      pdfFont,
+      fontSize: 9.2,
+      lineH: 4.4,
+      getY: () => y,
+      setY: (ny) => {
+        y = ny;
+      },
+      ensureLineSpace: (needed) => ensureSpace(needed),
+      afterGap: 5,
     }
-
-    let xCur = marginL;
-    for (const seg of segs) {
-      doc.setFont(pdfFont, seg.bold ? 'bold' : 'normal');
-      doc.text(seg.text, xCur, y);
-      xCur += doc.getTextWidth(seg.text);
-    }
-    y += 4.4;
-  }
-  y += 5;
+  );
 
   // ================= 3. REQUERIMIENTOS DE ALCANTARILLADO =================
   addSectionHeading(calc.sections.requerimientos, 'REQUERIMIENTOS DE ALCANTARILLADO');
@@ -1190,13 +1178,18 @@ export async function generateMemoriaPdf(project: ProjectData): Promise<void> {
       '5. Se toma el tiempo de absorción en bajar 2,5 cm de la marca de los 15 cm.',
       '6. Con ese tiempo se consulta la tabla de absorción y, según la curva del gráfico de tiempo de absorción, se determina el valor correspondiente al caso analizado.',
     ];
+    const metodoFontSize = piScale < 0.9 ? 8.5 : 8.9;
     for (const step of metodo) {
-      const lines = doc.splitTextToSize(step, contentW - 8);
-      for (const l of lines) {
+      doc.setFont(pdfFont, 'normal');
+      doc.setFontSize(metodoFontSize);
+      const lines = doc.splitTextToSize(step, contentW - 8) as string[];
+      lines.forEach((l, li) => {
         ensureSpace(stepLh + 1);
-        doc.text(l, marginL + 6, y);
+        doc.setFont(pdfFont, 'normal');
+        doc.setFontSize(metodoFontSize);
+        drawJustifiedPlainLine(doc, l, marginL + 6, y, contentW - 8, li === lines.length - 1);
         y += stepLh;
-      }
+      });
     }
     y += piScale < 0.9 ? 2.5 : 3.5;
 

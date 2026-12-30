@@ -17,20 +17,24 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { ConfigModal } from './components/ConfigModal';
+import { EettPreview } from './components/EettPreview';
 import { MemoriaPreview } from './components/MemoriaPreview';
 import { SaveLoadModal } from './components/SaveLoadModal';
 import { StepCalculos } from './components/steps/StepCalculos';
+import { StepEett } from './components/steps/StepEett';
 import { StepIdentificacion } from './components/steps/StepIdentificacion';
 import { StepRevision } from './components/steps/StepRevision';
 import { StepSolucion } from './components/steps/StepSolucion';
 import { StepTabla2 } from './components/steps/StepTabla2';
 import { calculateProject } from './lib/calculations';
-import { createBlankProject, createExampleProject } from './lib/defaults';
+import { createBlankProject, createDefaultEettConfig, createExampleProject } from './lib/defaults';
 import { getDocFontSpec, isValidTipografia } from './lib/docFonts';
+import { generateEettPdf } from './lib/eettPdfExport';
+import { generateEettWord } from './lib/eettWordExport';
 import { generateMemoriaPdf } from './lib/pdfExport';
 import { getSuggestedProjectName, saveProjectToBrowser } from './lib/projectStorage';
 import { generateMemoriaWord } from './lib/wordExport';
-import type { ProjectData } from './lib/types';
+import type { DocumentoActivo, ProjectData } from './lib/types';
 
 const STORAGE_KEY = 'memoria_alcantarillado_draft_v1';
 const LAYOUT_STORAGE_KEY = 'memoria_alcantarillado_layout_v1';
@@ -60,7 +64,8 @@ const STEPS = [
   { id: 1, label: 'Elementos del sistema' },
   { id: 2, label: 'Artefactos' },
   { id: 3, label: 'Cálculos' },
-  { id: 4, label: 'Revisión' },
+  { id: 4, label: 'EETT' },
+  { id: 5, label: 'Revisión' },
 ];
 
 function loadInitialProject(): ProjectData {
@@ -108,8 +113,17 @@ function loadInitialProject(): ProjectData {
           };
         }
         if (!isValidTipografia(merged.tipografia)) {
-          merged.tipografia = 'arial';
+          merged.tipografia = 'narrow';
         }
+        merged.eett = createDefaultEettConfig(
+          parsed.eett && typeof parsed.eett === 'object'
+            ? parsed.eett
+            : {
+                solucionCamarasInspeccion: merged.camarasPrefabs ? 'prefab_hormigon' : 'in_situ',
+                solucionDesgrasadoras: merged.camarasPrefabs ? 'prefab_infraplast' : 'in_situ',
+                incluirCloradoraDecloradora: merged.incluirCamaraContacto,
+              }
+        );
         return merged;
       }
     }
@@ -122,8 +136,11 @@ function loadInitialProject(): ProjectData {
 export default function App() {
   const [project, setProject] = useState<ProjectData>(loadInitialProject);
   const [step, setStep] = useState<number>(0);
-  const [exporting, setExporting] = useState(false);
-  const [exportingWord, setExportingWord] = useState(false);
+  const [activeDoc, setActiveDoc] = useState<DocumentoActivo>('memoria');
+  const [exportingMemoriaPdf, setExportingMemoriaPdf] = useState(false);
+  const [exportingMemoriaWord, setExportingMemoriaWord] = useState(false);
+  const [exportingEettPdf, setExportingEettPdf] = useState(false);
+  const [exportingEettWord, setExportingEettWord] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [mobileView, setMobileView] = useState<'form' | 'preview'>('form');
   const [zoom, setZoom] = useState(0.68);
@@ -138,7 +155,8 @@ export default function App() {
   const quickSaveRef = useRef<() => void>(() => {});
 
   const calc = calculateProject(project);
-  const canExport = project.artefactosValidados && calc.totalArtefactos > 0;
+  const canExportMemoria = project.artefactosValidados && calc.totalArtefactos > 0;
+  const isEettDoc = activeDoc === 'eett';
 
   useEffect(() => {
     try {
@@ -207,6 +225,13 @@ export default function App() {
     };
   }, [isDragging]);
 
+  const handleGoToStep = (nextStep: number) => {
+    setStep(nextStep);
+    if (nextStep === 4) {
+      setActiveDoc('eett');
+    }
+  };
+
   const handleSwapPanels = () => {
     setLayout((prev) => ({
       swapped: !prev.swapped,
@@ -258,39 +283,81 @@ export default function App() {
     setProject((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleDownloadPdf = async () => {
-    if (!canExport) {
+  const handleDownloadMemoriaPdf = async () => {
+    if (!canExportMemoria) {
       setStep(2);
       setMobileView('form');
       return;
     }
     setExportError(null);
-    setExporting(true);
+    setExportingMemoriaPdf(true);
     try {
       await generateMemoriaPdf(project);
     } catch (err) {
       console.error(err);
-      setExportError('No se pudo generar el archivo PDF. Intenta nuevamente.');
+      setExportError('No se pudo generar el PDF de la Memoria. Intenta nuevamente.');
     } finally {
-      setExporting(false);
+      setExportingMemoriaPdf(false);
     }
   };
 
-  const handleDownloadWord = async () => {
-    if (!canExport) {
+  const handleDownloadMemoriaWord = async () => {
+    if (!canExportMemoria) {
       setStep(2);
       setMobileView('form');
       return;
     }
     setExportError(null);
-    setExportingWord(true);
+    setExportingMemoriaWord(true);
     try {
       await generateMemoriaWord(project);
     } catch (err) {
       console.error(err);
-      setExportError('No se pudo generar el archivo Word (.docx). Intenta nuevamente.');
+      setExportError('No se pudo generar el Word (.docx) de la Memoria. Intenta nuevamente.');
     } finally {
-      setExportingWord(false);
+      setExportingMemoriaWord(false);
+    }
+  };
+
+  const handleDownloadEettPdf = async () => {
+    setExportError(null);
+    setExportingEettPdf(true);
+    try {
+      await generateEettPdf(project);
+    } catch (err) {
+      console.error(err);
+      setExportError('No se pudo generar el PDF de las Especificaciones Técnicas. Intenta nuevamente.');
+    } finally {
+      setExportingEettPdf(false);
+    }
+  };
+
+  const handleDownloadEettWord = async () => {
+    setExportError(null);
+    setExportingEettWord(true);
+    try {
+      await generateEettWord(project);
+    } catch (err) {
+      console.error(err);
+      setExportError('No se pudo generar el Word (.docx) de las Especificaciones Técnicas.');
+    } finally {
+      setExportingEettWord(false);
+    }
+  };
+
+  const handleActivePdfDownload = () => {
+    if (isEettDoc) {
+      void handleDownloadEettPdf();
+    } else {
+      void handleDownloadMemoriaPdf();
+    }
+  };
+
+  const handleActiveWordDownload = () => {
+    if (isEettDoc) {
+      void handleDownloadEettWord();
+    } else {
+      void handleDownloadMemoriaWord();
     }
   };
 
@@ -301,10 +368,14 @@ export default function App() {
     setExportError(null);
   };
 
+  const activePdfBusy = isEettDoc ? exportingEettPdf : exportingMemoriaPdf;
+  const activeWordBusy = isEettDoc ? exportingEettWord : exportingMemoriaWord;
+  const activeCanExport = isEettDoc ? true : canExportMemoria;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F6F8] text-slate-900">
       {/* Clean 3-zone Top Bar */}
-      <header className="no-print sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-8">
+      <header className="no-print sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-6">
         {/* Zone 1: Brand wordmark */}
         <a
           href="#inicio"
@@ -317,15 +388,15 @@ export default function App() {
           Memoria Sanitaria
         </a>
 
-        {/* Zone 2: 5 concise single-line nav links */}
-        <nav className="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-medium">
+        {/* Zone 2: Single-line step nav links */}
+        <nav className="hidden md:flex items-center gap-4 lg:gap-5 text-sm font-medium">
           {STEPS.map((s) => {
             const active = step === s.id;
             return (
               <button
                 key={s.id}
                 type="button"
-                onClick={() => setStep(s.id)}
+                onClick={() => handleGoToStep(s.id)}
                 className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'border-[#B91C1C] text-slate-900'
@@ -338,48 +409,52 @@ export default function App() {
           })}
         </nav>
 
-        {/* Zone 3: PDF & Word download actions */}
+        {/* Zone 3: Active document PDF & Word downloads + config */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            disabled={exporting}
-            onClick={handleDownloadPdf}
+            disabled={activePdfBusy}
+            onClick={handleActivePdfDownload}
             title={
-              canExport
-                ? 'Descargar memoria de cálculo en PDF'
-                : 'Valida manualmente la Tabla N°2 en el paso 3 para habilitar la descarga'
+              isEettDoc
+                ? 'Descargar Especificaciones Técnicas en PDF'
+                : canExportMemoria
+                ? 'Descargar Memoria de Cálculo en PDF'
+                : 'Valida manualmente la Tabla N°2 en Artefactos para habilitar la descarga'
             }
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              canExport
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              activeCanExport
                 ? 'bg-[#B91C1C] text-white hover:bg-[#991B1B]'
                 : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
             }`}
           >
             <Download className="w-3.5 h-3.5" />
-            {exporting ? 'Generando…' : 'Descargar PDF'}
+            {activePdfBusy ? 'Generando…' : isEettDoc ? 'PDF EETT' : 'PDF Memoria'}
           </button>
           <button
             type="button"
-            disabled={exportingWord}
-            onClick={handleDownloadWord}
+            disabled={activeWordBusy}
+            onClick={handleActiveWordDownload}
             title={
-              canExport
-                ? 'Descargar memoria de cálculo en Word (.docx)'
-                : 'Valida manualmente la Tabla N°2 en el paso 3 para habilitar la descarga'
+              isEettDoc
+                ? 'Descargar Especificaciones Técnicas en Word (.docx)'
+                : canExportMemoria
+                ? 'Descargar Memoria de Cálculo en Word (.docx)'
+                : 'Valida manualmente la Tabla N°2 en Artefactos para habilitar la descarga'
             }
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              canExport
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              activeCanExport
                 ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
                 : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
             }`}
           >
             <FileDown className="w-3.5 h-3.5" />
-            {exportingWord ? 'Generando…' : 'Descargar Word'}
+            {activeWordBusy ? 'Generando…' : isEettDoc ? 'Word EETT' : 'Word Memoria'}
           </button>
           <button
             type="button"
             onClick={() => setConfigOpen(true)}
-            title="Configurar tamaño de hoja y tipografía del documento"
+            title="Configurar tamaño de hoja y tipografía de los documentos"
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
           >
             <Settings className="w-3.5 h-3.5" />
@@ -388,28 +463,62 @@ export default function App() {
         </div>
       </header>
 
-      {/* Secondary workspace toolbar (quick presets + mobile switch + validation indicator) */}
+      {/* Secondary workspace toolbar: Document section switcher + project status + quick save */}
       <div className="no-print bg-white border-b border-slate-200 px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3 text-slate-600 min-w-0">
-          <span className="truncate font-medium text-slate-800">
+          {/* Segmented Document Switcher: Memoria de Cálculo | Especificaciones Técnicas */}
+          <div
+            role="tablist"
+            aria-label="Documento activo"
+            className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md shrink-0"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeDoc === 'memoria'}
+              onClick={() => setActiveDoc('memoria')}
+              className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+                activeDoc === 'memoria'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Memoria de Cálculo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeDoc === 'eett'}
+              onClick={() => setActiveDoc('eett')}
+              className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+                activeDoc === 'eett'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Especificaciones Técnicas
+            </button>
+          </div>
+
+          <span className="hidden sm:inline truncate font-medium text-slate-800">
             {project.identificacionLote || 'Nuevo proyecto'}
             {project.comuna ? ` · ${project.comuna}` : ''}
           </span>
-          <span aria-hidden="true" className="text-slate-300">
+          <span aria-hidden="true" className="hidden md:inline text-slate-300">
             /
           </span>
-          <span className="font-mono tabular-nums whitespace-nowrap">
+          <span className="hidden md:inline font-mono tabular-nums whitespace-nowrap">
             {calc.totalUEH} U.E.H.
           </span>
-          <span aria-hidden="true" className="text-slate-300">
+          <span aria-hidden="true" className="hidden xl:inline text-slate-300">
             ·
           </span>
           <span
-            className={`whitespace-nowrap font-medium ${
-              canExport ? 'text-emerald-700' : 'text-amber-700'
+            className={`hidden xl:inline whitespace-nowrap font-medium ${
+              canExportMemoria ? 'text-emerald-700' : 'text-amber-700'
             }`}
           >
-            {canExport ? 'Tabla 2 validada' : 'Falta validar Tabla 2'}
+            {canExportMemoria ? 'Tabla 2 validada' : 'Falta validar Tabla 2'}
           </span>
         </div>
 
@@ -457,7 +566,7 @@ export default function App() {
             className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-300 bg-slate-50 text-slate-800 font-medium whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5" />
-            {mobileView === 'form' ? 'Ver PDF' : 'Editar'}
+            {mobileView === 'form' ? 'Ver documento' : 'Editar'}
           </button>
         </div>
       </div>
@@ -469,7 +578,7 @@ export default function App() {
             key={s.id}
             type="button"
             onClick={() => {
-              setStep(s.id);
+              handleGoToStep(s.id);
               setMobileView('form');
             }}
             className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 ${
@@ -495,7 +604,6 @@ export default function App() {
         ref={mainRef}
         className={`flex-1 flex flex-col lg:flex-row min-h-0 ${isDragging ? 'select-none' : ''}`}
       >
-        {/* Pane A or B depending on swap */}
         {(() => {
           const formSection = (
             <section
@@ -511,15 +619,25 @@ export default function App() {
                 {step === 1 && <StepSolucion project={project} onChange={handlePatch} />}
                 {step === 2 && <StepTabla2 project={project} onChange={handlePatch} />}
                 {step === 3 && <StepCalculos project={project} onChange={handlePatch} />}
-                {step === 4 && (
+                {step === 4 && <StepEett project={project} onChange={handlePatch} />}
+                {step === 5 && (
                   <StepRevision
                     project={project}
+                    activeDoc={activeDoc}
                     onChange={handlePatch}
-                    onDownloadPdf={handleDownloadPdf}
-                    onDownloadWord={handleDownloadWord}
-                    exporting={exporting}
-                    exportingWord={exportingWord}
-                    onGoToStep={(s) => setStep(s)}
+                    onSelectDoc={(doc) => {
+                      setActiveDoc(doc);
+                      setMobileView('preview');
+                    }}
+                    onDownloadMemoriaPdf={handleDownloadMemoriaPdf}
+                    onDownloadMemoriaWord={handleDownloadMemoriaWord}
+                    onDownloadEettPdf={handleDownloadEettPdf}
+                    onDownloadEettWord={handleDownloadEettWord}
+                    exportingMemoriaPdf={exportingMemoriaPdf}
+                    exportingMemoriaWord={exportingMemoriaWord}
+                    exportingEettPdf={exportingEettPdf}
+                    exportingEettWord={exportingEettWord}
+                    onGoToStep={handleGoToStep}
                   />
                 )}
 
@@ -528,7 +646,7 @@ export default function App() {
                   <button
                     type="button"
                     disabled={step === 0}
-                    onClick={() => setStep((s) => Math.max(0, s - 1))}
+                    onClick={() => handleGoToStep(Math.max(0, step - 1))}
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -542,7 +660,7 @@ export default function App() {
                   {step < STEPS.length - 1 ? (
                     <button
                       type="button"
-                      onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
+                      onClick={() => handleGoToStep(Math.min(STEPS.length - 1, step + 1))}
                       className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-md bg-slate-900 text-white hover:bg-slate-800 transition-colors whitespace-nowrap"
                     >
                       Siguiente
@@ -552,21 +670,21 @@ export default function App() {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={!canExport || exporting}
-                        onClick={handleDownloadPdf}
+                        disabled={activePdfBusy || !activeCanExport}
+                        onClick={handleActivePdfDownload}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-md bg-[#B91C1C] text-white hover:bg-[#991B1B] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
                       >
                         <Download className="w-4 h-4" />
-                        Descargar PDF
+                        {isEettDoc ? 'PDF EETT' : 'PDF Memoria'}
                       </button>
                       <button
                         type="button"
-                        disabled={!canExport || exportingWord}
-                        onClick={handleDownloadWord}
+                        disabled={activeWordBusy || !activeCanExport}
+                        onClick={handleActiveWordDownload}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-md bg-[#1D4ED8] text-white hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
                       >
                         <FileDown className="w-4 h-4" />
-                        Descargar Word
+                        {isEettDoc ? 'Word EETT' : 'Word Memoria'}
                       </button>
                     </div>
                   )}
@@ -586,7 +704,7 @@ export default function App() {
             >
               <div className="no-print sticky top-0 z-10 bg-[#E6EAF0]/95 backdrop-blur-sm border-b border-slate-300/70 px-4 py-2 flex items-center justify-between gap-3 text-xs text-slate-700">
                 <span className="font-medium truncate">
-                  Vista previa fiel ({project.formatoPapel === 'a4' ? 'A4' : 'Carta'} ·{' '}
+                  {isEettDoc ? 'Especificaciones Técnicas' : 'Memoria de Cálculo'} ({project.formatoPapel === 'a4' ? 'A4' : 'Carta'} ·{' '}
                   {getDocFontSpec(project.tipografia).label})
                 </span>
                 <div className="flex items-center gap-2 shrink-0">
@@ -625,7 +743,11 @@ export default function App() {
               </div>
 
               <div className="py-5 px-2">
-                <MemoriaPreview project={project} zoom={zoom} />
+                {isEettDoc ? (
+                  <EettPreview project={project} zoom={zoom} />
+                ) : (
+                  <MemoriaPreview project={project} zoom={zoom} />
+                )}
               </div>
             </section>
           );

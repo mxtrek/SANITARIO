@@ -2,35 +2,69 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  Eye,
   FileDown,
   Plus,
   Printer,
   Trash2,
 } from 'lucide-react';
 import { calculateProject, fmtNum } from '../../lib/calculations';
-import type { ProjectData } from '../../lib/types';
+import { resolveEffectiveTratamientoSolucion } from '../../lib/eettContent';
+import type { DocumentoActivo, ProjectData } from '../../lib/types';
 
 interface StepRevisionProps {
   project: ProjectData;
+  activeDoc: DocumentoActivo;
   onChange: (patch: Partial<ProjectData>) => void;
-  onDownloadPdf: () => void;
-  onDownloadWord: () => void;
-  exporting: boolean;
-  exportingWord: boolean;
+  onSelectDoc: (doc: DocumentoActivo) => void;
+  onDownloadMemoriaPdf: () => void;
+  onDownloadMemoriaWord: () => void;
+  onDownloadEettPdf: () => void;
+  onDownloadEettWord: () => void;
+  exportingMemoriaPdf: boolean;
+  exportingMemoriaWord: boolean;
+  exportingEettPdf: boolean;
+  exportingEettWord: boolean;
   onGoToStep: (step: number) => void;
 }
 
 export function StepRevision({
   project,
+  activeDoc,
   onChange,
-  onDownloadPdf,
-  onDownloadWord,
-  exporting,
-  exportingWord,
+  onSelectDoc,
+  onDownloadMemoriaPdf,
+  onDownloadMemoriaWord,
+  onDownloadEettPdf,
+  onDownloadEettWord,
+  exportingMemoriaPdf,
+  exportingMemoriaWord,
+  exportingEettPdf,
+  exportingEettWord,
   onGoToStep,
 }: StepRevisionProps) {
   const calc = calculateProject(project);
   const isPart = project.tipoSolucion === 'particular';
+  const effTrat = resolveEffectiveTratamientoSolucion(project);
+
+  const eettResumen = [
+    project.eett.solucionCamarasInspeccion === 'prefab_hormigon'
+      ? 'Cám. hormigón prefab.'
+      : project.eett.solucionCamarasInspeccion === 'prefab_pead'
+      ? 'Cám. PEAD prefab.'
+      : 'Cám. in situ',
+    project.eett.incluirAguasGrises ? 'Aguas grises' : null,
+    project.eett.incluirCloradoraDecloradora ? 'Cloradora' : null,
+    isPart && project.tipoTratamiento !== 'ninguno'
+      ? effTrat === 'planta_aquablock'
+        ? 'Planta aeróbica'
+        : effTrat === 'fosa_in_situ'
+        ? 'Fosa in situ'
+        : 'Fosa prefab.'
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const checks = [
     {
@@ -42,11 +76,11 @@ export function StepRevision({
       step: 0,
     },
     {
-      label: 'Tabla N°2 validada manualmente por el usuario (obligatorio)',
+      label: 'Tabla N°2 validada manualmente por el usuario (obligatorio para Memoria)',
       ok: project.artefactosValidados && calc.totalArtefactos > 0,
       detail: project.artefactosValidados
         ? `${calc.totalArtefactos} artefactos · ${calc.totalUEH} U.E.H.`
-        : 'Debes confirmar el conteo en el paso 3 antes de descargar',
+        : 'Debes confirmar el conteo en el paso 3 antes de descargar la Memoria',
       step: 2,
     },
     ...(project.incluirDesgrasadoras
@@ -123,18 +157,24 @@ export function StepRevision({
           },
         ]
       : []),
+    {
+      label: 'Especificaciones Técnicas (EETT) configuradas',
+      ok: true,
+      detail: eettResumen || 'Configuración estándar lista',
+      step: 4,
+    },
   ];
 
-  const canExport = project.artefactosValidados && calc.totalArtefactos > 0;
+  const canExportMemoria = project.artefactosValidados && calc.totalArtefactos > 0;
 
   return (
     <div className="space-y-8">
       <div>
         <h2 className="text-xl font-semibold text-slate-900 tracking-tight">
-          5. Revisión final y descarga
+          6. Revisión final y descarga
         </h2>
         <p className="text-sm text-slate-600 mt-1">
-          Revisa el estado de cada verificación normativa, ajusta las conclusiones o notas finales y genera tu memoria de cálculo en PDF o Word con la misma gráfica de tu plantilla.
+          Revisa el estado de cada verificación normativa, ajusta las conclusiones o notas finales y descarga tanto la Memoria de Cálculo como las Especificaciones Técnicas en PDF o Word.
         </p>
       </div>
 
@@ -167,11 +207,11 @@ export function StepRevision({
         </div>
       </section>
 
-      {/* Conclusiones y Notas */}
+      {/* Conclusiones y Notas (Memoria) */}
       <section className="pt-4 border-t border-slate-200 space-y-4">
         <div>
           <label className="block text-sm font-semibold text-slate-900 mb-1.5">
-            Conclusión general (opcional — reemplaza el texto estándar)
+            Conclusión general de la Memoria (opcional — reemplaza el texto estándar)
           </label>
           <textarea
             rows={2}
@@ -184,7 +224,7 @@ export function StepRevision({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-900">Notas finales</h3>
+            <h3 className="text-sm font-semibold text-slate-900">Notas finales de la Memoria</h3>
             <button
               type="button"
               onClick={() => onChange({ notas: [...project.notas, ''] })}
@@ -221,44 +261,122 @@ export function StepRevision({
         </div>
       </section>
 
-      {/* Export CTA */}
-      <section className="pt-4 border-t border-slate-200 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          disabled={!canExport || exporting}
-          onClick={onDownloadPdf}
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-md bg-[#B91C1C] text-white hover:bg-[#991B1B] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
-        >
-          <Download className="w-4 h-4" />
-          {exporting ? 'Generando PDF…' : 'Descargar Memoria PDF'}
-        </button>
+      {/* Descargas de ambos documentos */}
+      <section className="pt-4 border-t border-slate-200 space-y-4">
+        <h3 className="text-sm font-semibold text-slate-900">Documentos listos para descarga</h3>
+
+        <div className="grid grid-cols-1 gap-4">
+          {/* Bloque Memoria de Cálculo */}
+          <div className="p-4 rounded-md border border-slate-200 bg-white space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold text-slate-900">Memoria de Cálculo</div>
+                <div className="text-xs text-slate-500">
+                  Tablas RIDAA, cámaras, tratamiento primario, prueba de infiltración y disposición final.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSelectDoc('memoria')}
+                className={`inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap shrink-0 ${
+                  activeDoc === 'memoria'
+                    ? 'text-slate-900 underline'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" />
+                {activeDoc === 'memoria' ? 'En vista previa' : 'Ver vista previa'}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={!canExportMemoria || exportingMemoriaPdf}
+                onClick={onDownloadMemoriaPdf}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md bg-[#B91C1C] text-white hover:bg-[#991B1B] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {exportingMemoriaPdf ? 'Generando PDF…' : 'Descargar Memoria PDF'}
+              </button>
+
+              <button
+                type="button"
+                disabled={!canExportMemoria || exportingMemoriaWord}
+                onClick={onDownloadMemoriaWord}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md bg-[#1D4ED8] text-white hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                {exportingMemoriaWord ? 'Generando Word…' : 'Descargar Memoria Word'}
+              </button>
+            </div>
+
+            {!canExportMemoria && (
+              <p className="text-xs text-amber-800 font-medium">
+                Debes validar manualmente la Tabla N°2 en el paso Artefactos para habilitar la descarga de la Memoria.
+              </p>
+            )}
+          </div>
+
+          {/* Bloque Especificaciones Técnicas */}
+          <div className="p-4 rounded-md border border-slate-200 bg-white space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold text-slate-900">
+                  Especificaciones Técnicas (EETT)
+                </div>
+                <div className="text-xs text-slate-500">
+                  Disposiciones generales, normas INN, excavaciones, rellenos, partidas constructivas y pruebas.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSelectDoc('eett')}
+                className={`inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap shrink-0 ${
+                  activeDoc === 'eett'
+                    ? 'text-slate-900 underline'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" />
+                {activeDoc === 'eett' ? 'En vista previa' : 'Ver vista previa'}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={exportingEettPdf}
+                onClick={onDownloadEettPdf}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md bg-[#B91C1C] text-white hover:bg-[#991B1B] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {exportingEettPdf ? 'Generando PDF…' : 'Descargar EETT PDF'}
+              </button>
+
+              <button
+                type="button"
+                disabled={exportingEettWord}
+                onClick={onDownloadEettWord}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md bg-[#1D4ED8] text-white hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                {exportingEettWord ? 'Generando Word…' : 'Descargar EETT Word'}
+              </button>
+            </div>
+          </div>
+        </div>
 
         <button
           type="button"
-          disabled={!canExport || exportingWord}
-          onClick={onDownloadWord}
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-md bg-[#1D4ED8] text-white hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
-        >
-          <FileDown className="w-4 h-4" />
-          {exportingWord ? 'Generando Word…' : 'Descargar Word (.docx)'}
-        </button>
-
-        <button
-          type="button"
-          disabled={!canExport}
           onClick={() => window.print()}
-          className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
         >
-          <Printer className="w-4 h-4" />
-          Imprimir vista previa
+          <Printer className="w-3.5 h-3.5" />
+          Imprimir vista previa ({activeDoc === 'eett' ? 'EETT' : 'Memoria'})
         </button>
-
-        {!canExport && (
-          <p className="text-xs text-amber-800 font-medium">
-            Debes validar manualmente la Tabla N°2 en el paso 3 para habilitar la descarga.
-          </p>
-        )}
       </section>
     </div>
   );
 }
+

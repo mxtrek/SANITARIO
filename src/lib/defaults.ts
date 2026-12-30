@@ -1,9 +1,43 @@
 import { ARTEFACTOS_CATALOGO, MESES_ES } from './normativa';
-import type { ArtefactoEntry, ProjectData } from './types';
+import type { ArtefactoEntry, EettConfig, ProjectData } from './types';
 
 function currentMonthYear(): string {
   const now = new Date();
   return `${MESES_ES[now.getMonth()]} ${now.getFullYear()}`;
+}
+
+export function createDefaultEettConfig(overrides?: Partial<EettConfig>): EettConfig {
+  return {
+    formatoNormas: 'tabla',
+    marcaTuberia: 'VINILIT sanitario',
+    longitudTuboM: 6,
+    tipoUnionTuberia: 'uniones cementales',
+    solucionCamarasInspeccion: 'prefab_hormigon',
+    solucionDesgrasadoras: 'prefab_infraplast',
+    detalleDesgrasadorasPrefab: '',
+    incluirAguasGrises: false,
+    modeloFiltroAguasGrises: 'aqua2use_ug_gwdd',
+    nombreFiltroAguasGrisesCustom: '',
+    incluirEstanqueRiego: false,
+    capacidadEstanqueRiegoLitros: 2000,
+    incluirCloradoraDecloradora: true,
+    incluirDecloracion: true,
+    cloracionTabletasMes: 5,
+    decloracionTabletasMes: 3,
+    solucionTratamiento: 'auto',
+    plantaMarca: 'INFRAPLAST',
+    plantaRadierTexto: '0,66 m x 0,51 m y espesor 7 cm',
+    plantaLineaAireDiamMm: 40,
+    plantaLineaAireMaxM: 5,
+    plantaLineaAireMaxCodos: 4,
+    plantaRequerimientoElectrico: '50 Hz, 220 V, 1,0 A y 0,25 kW/hr',
+    incluirVentilaciones: true,
+    alturaVentilacionTechumbreM: 0.6,
+    incluirPruebaBolaLuz: false,
+    textoDrenExtra: '',
+    notasAdicionalesEett: '',
+    ...overrides,
+  };
 }
 
 export function buildEmptyArtefactos(): ArtefactoEntry[] {
@@ -42,7 +76,7 @@ export function createExampleProject(): ProjectData {
     etiquetaUsuarios: 'PERSONAS',
     materialRed: 'PVC',
     formatoPapel: 'letter',
-    tipografia: 'arial',
+    tipografia: 'narrow',
 
     proyectista: 'MAX AMPUERO SIMPSON',
     proyectistaTitulo: 'PROYECTISTA',
@@ -184,6 +218,12 @@ export function createExampleProject(): ProjectData {
       'En un radio de 20 metros en torno al pozo no podrá haber captación de aguas.',
     ],
     conclusionesExtra: '',
+    eett: createDefaultEettConfig({
+      solucionCamarasInspeccion: 'prefab_hormigon',
+      solucionDesgrasadoras: 'prefab_infraplast',
+      incluirCloradoraDecloradora: true,
+      solucionTratamiento: 'auto',
+    }),
   };
 }
 
@@ -202,7 +242,7 @@ export function createBlankProject(): ProjectData {
     etiquetaUsuarios: 'PERSONAS',
     materialRed: 'PVC',
     formatoPapel: 'letter',
-    tipografia: 'arial',
+    tipografia: 'narrow',
 
     proyectista: '',
     proyectistaTitulo: 'PROYECTISTA',
@@ -313,5 +353,11 @@ export function createBlankProject(): ProjectData {
       'En un radio de 20 metros en torno al pozo no podrá haber captación de aguas.',
     ],
     conclusionesExtra: '',
+    eett: createDefaultEettConfig({
+      solucionCamarasInspeccion: 'prefab_pead',
+      solucionDesgrasadoras: 'prefab_tipo_fosa',
+      incluirCloradoraDecloradora: false,
+      solucionTratamiento: 'auto',
+    }),
   };
 }
