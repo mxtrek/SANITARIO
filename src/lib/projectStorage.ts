@@ -1,4 +1,9 @@
-import { hydrateCarpetaIngresoConfig } from './carpetaIngreso';
+import JSZip from 'jszip';
+import {
+  hydrateCarpetaIngresoConfig,
+  triggerBlobDownload,
+  type UploadedPdfFile,
+} from './carpetaIngreso';
 import { createBlankProject } from './defaults';
 import { isValidTipografia } from './docFonts';
 import { hydrateDxfSettings } from './dxfExport';
@@ -7,6 +12,7 @@ import type { ProjectData } from './types';
 
 const SAVED_LIST_KEY = 'memoria_alcantarillado_saved_list_v1';
 const EXPORT_FORMAT_VERSION = 3;
+const BACKUP_ZIP_FORMAT_VERSION = 1;
 
 export interface SavedProjectRecord {
   id: string;
@@ -418,6 +424,178 @@ export function parseImportedProjectJson(
     return {
       ok: false,
       error: 'No se pudo leer el archivo JSON. Verifica que no esté dañado.',
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Full project backup (.zip): proyecto.json + all uploaded PDFs (no Base64 bloat)
+// ---------------------------------------------------------------------------
+
+interface BackupManifestFile {
+  itemId: string;
+  zipPath: string;
+  originalFileName: string;
+  size: number;
+  lastModified: number;
+}
+
+interface BackupManifest {
+  app: 'proyecto-sanitario-backup';
+  version: number;
+  createdAt: string;
+  files: BackupManifestFile[];
+}
+
+export async function buildFullProjectBackupZipBlob(
+  project: ProjectData,
+  uploadedFiles: Record<string, UploadedPdfFile>
+): Promise<{ blob: Blob; zipFileName: string; pdfCount: number }> {
+  const cleanProject = hydrateProjectData(project as unknown as Record<string, unknown>);
+  const now = new Date().toISOString();
+  const envelope: ExportEnvelope = {
+    app: 'proyecto-sanitario',
+    version: EXPORT_FORMAT_VERSION,
+    exportedAt: now,
+    project: cleanProject,
+  };
+
+  const zip = new JSZip();
+  zip.file('proyecto.json', JSON.stringify(envelope, null, 2));
+
+  const validItemIds = new Set(cleanProject.carpetaIngreso.items.map((it) => it.id));
+  const manifestFiles: BackupManifestFile[] = [];
+  const pdfFolder = zip.folder('pdfs');
+
+  let pdfIndex = 0;
+  for (const [itemId, file] of Object.entries(uploadedFiles)) {
+    if (!validItemIds.has(itemId) || !(file.blob instanceof Blob)) continue;
+    pdfIndex += 1;
+    const safeName = file.fileName
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || `documento_${pdfIndex}.pdf`;
+    const zipPath = `pdfs/${String(pdfIndex).padStart(2, '0')}_${itemId}_${safeName}`;
+    pdfFolder?.file(zipPath.slice('pdfs/'.length), file.blob, { compression: 'STORE' });
+    manifestFiles.push({
+      itemId,
+      zipPath,
+      originalFileName: file.fileName,
+      size: file.size,
+      lastModified: file.lastModified,
+    });
+  }
+
+  const manifest: BackupManifest = {
+    app: 'proyecto-sanitario-backup',
+    version: BACKUP_ZIP_FORMAT_VERSION,
+    createdAt: now,
+    files: manifestFiles,
+  };
+  zip.file('manifest.json', JSON.stringify(manifest, null, 2));
+
+  const blob = await zip.generateAsync({
+    type: 'blob',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 3 },
+  });
+
+  const baseName = (
+    cleanProject.carpetaIngreso.codigoSufijo ||
+    cleanProject.identificacionLote ||
+    cleanProject.propietario ||
+    'proyecto'
+  )
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toUpperCase();
+
+  const zipFileName = `RESPALDO_PROYECTO_${baseName || 'PROYECTO'}.zip`;
+  return { blob, zipFileName, pdfCount: manifestFiles.length };
+}
+
+export async function exportFullProjectBackupZip(
+  project: ProjectData,
+  uploadedFiles: Record<string, UploadedPdfFile>
+): Promise<{ zipFileName: string; pdfCount: number }> {
+  const { blob, zipFileName, pdfCount } = await buildFullProjectBackupZipBlob(
+    project,
+    uploadedFiles
+  );
+  triggerBlobDownload(blob, zipFileName);
+  return { zipFileName, pdfCount };
+}
+
+export async function parseImportedBackupZip(
+  zipInput: Blob | ArrayBuffer | Uint8Array
+): Promise<
+  | {
+      ok: true;
+      project: ProjectData;
+      uploadedFiles: Record<string, UploadedPdfFile>;
+      pdfCount: number;
+    }
+  | { ok: false; error: string }
+> {
+  try {
+    const zip = await JSZip.loadAsync(zipInput);
+    const projectEntry = zip.file('proyecto.json');
+    if (!projectEntry) {
+      return {
+        ok: false,
+        error:
+          'Este archivo ZIP no es un respaldo completo de Proyecto Sanitario (falta proyecto.json).',
+      };
+    }
+
+    const projectText = await projectEntry.async('string');
+    const parsedProject = parseImportedProjectJson(projectText);
+    if (!parsedProject.ok) {
+      return parsedProject;
+    }
+
+    const restoredFiles: Record<string, UploadedPdfFile> = {};
+    const manifestEntry = zip.file('manifest.json');
+
+    if (manifestEntry) {
+      try {
+        const manifestRaw = JSON.parse(await manifestEntry.async('string')) as Partial<BackupManifest>;
+        if (Array.isArray(manifestRaw.files)) {
+          for (const entry of manifestRaw.files) {
+            if (!entry || typeof entry.itemId !== 'string' || typeof entry.zipPath !== 'string') {
+              continue;
+            }
+            const pdfEntry = zip.file(entry.zipPath);
+            if (!pdfEntry) continue;
+            const arrayBuf = await pdfEntry.async('arraybuffer');
+            const blob = new Blob([arrayBuf], { type: 'application/pdf' });
+            restoredFiles[entry.itemId] = {
+              fileName:
+                typeof entry.originalFileName === 'string' && entry.originalFileName
+                  ? entry.originalFileName
+                  : `${entry.itemId}.pdf`,
+              size: typeof entry.size === 'number' && entry.size > 0 ? entry.size : blob.size,
+              lastModified:
+                typeof entry.lastModified === 'number' ? entry.lastModified : Date.now(),
+              blob,
+            };
+          }
+        }
+      } catch {
+        // If manifest is missing/malformed, still restore project data cleanly
+      }
+    }
+
+    return {
+      ok: true,
+      project: parsedProject.project,
+      uploadedFiles: restoredFiles,
+      pdfCount: Object.keys(restoredFiles).length,
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'No se pudo abrir el archivo ZIP de respaldo. Verifica que no esté dañado.',
     };
   }
 }

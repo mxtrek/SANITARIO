@@ -425,6 +425,232 @@ export async function clearStoredPdfs(): Promise<void> {
   });
 }
 
+export async function replaceAllStoredPdfs(
+  files: Record<string, UploadedPdfFile>
+): Promise<void> {
+  const db = await openPdfDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      const store = tx.objectStore(IDB_STORE);
+      store.clear();
+      for (const [itemId, file] of Object.entries(files)) {
+        const record: StoredPdfRecord = {
+          itemId,
+          fileName: file.fileName,
+          size: file.size,
+          lastModified: file.lastModified,
+          blob: file.blob,
+        };
+        store.put(record);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Smart folder import: match PDF filenames to CarpetaIngresoItem rows
+// ---------------------------------------------------------------------------
+
+function normalizeForMatch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\.pdf$/i, '')
+    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .trim()
+    .toUpperCase();
+}
+
+const STOP_WORDS = new Set(['DE', 'DEL', 'LA', 'LAS', 'EL', 'LOS', 'Y', 'EN', 'A', 'AL', 'POR', 'PARA', 'PDF']);
+
+function tokenizeForMatch(text: string): string[] {
+  return normalizeForMatch(text)
+    .split(/\s+/)
+    .filter((tok) => tok.length >= 2 && !STOP_WORDS.has(tok) && !/^\d+$/.test(tok));
+}
+
+function scorePdfForItem(fileName: string, item: CarpetaIngresoItem): number {
+  const normFile = normalizeForMatch(fileName);
+  const normItem = normalizeForMatch(item.baseName);
+  const fileTokens = new Set(tokenizeForMatch(fileName));
+  const itemTokens = tokenizeForMatch(item.baseName);
+
+  // Skip app-generated PDFs when matching upload slots if filename clearly indicates EETT or Memoria
+  if (
+    (/\bEETT\b/.test(normFile) || /\bESPECIFICACIONES\b/.test(normFile)) &&
+    !normItem.includes('EETT') &&
+    !normItem.includes('ESPECIFICACION')
+  ) {
+    return 0;
+  }
+  if (
+    (/\bMEMO\b/.test(normFile) || /\bMEMORIA\b/.test(normFile)) &&
+    !normItem.includes('MEMO')
+  ) {
+    return 0;
+  }
+
+  let score = 0;
+
+  // 1. Generic token overlap with item baseName (supports custom rows too)
+  if (itemTokens.length > 0) {
+    let matchedTokens = 0;
+    for (const tok of itemTokens) {
+      if (fileTokens.has(tok) || (tok.length >= 4 && normFile.includes(tok))) {
+        matchedTokens += 1;
+      }
+    }
+    if (matchedTokens > 0) {
+      score += (matchedTokens / itemTokens.length) * 60 + matchedTokens * 8;
+    }
+  }
+
+  // 2. Domain-specific synonym bonuses for Chilean sanitary submission documents
+  const isCertDominio = item.id === 'cert-dominio' || normItem.includes('DOMINIO');
+  const isCedulaProp =
+    item.id === 'cedula-propietario' ||
+    ((normItem.includes('CEDULA') || normItem.includes('CARNET')) && normItem.includes('PROPIETARIO'));
+  const isCedulaProy =
+    item.id === 'cedula-proyectista' ||
+    ((normItem.includes('CEDULA') || normItem.includes('CARNET')) && normItem.includes('PROYECTISTA'));
+  const isTituloProy = item.id === 'titulo-proyectista' || normItem.includes('TITULO');
+  const isFactibilidad =
+    item.id === 'factibilidad-ap' || normItem.includes('FACTIBILIDAD') || normItem.includes('AGUA POTABLE');
+  const isPlanoAlc =
+    item.id === 'plano-alc' || (normItem.includes('PLANO') && normItem.includes('ALC'));
+  const isCatalogos =
+    item.id === 'catalogos-fichas' || normItem.includes('CATALOGO') || normItem.includes('FICHA');
+
+  const hasIdKeyword =
+    /\b(CEDULA|CARNET|IDENTIDAD|RUT|CI|DNI)\b/.test(normFile);
+  const hasProyectistaKeyword =
+    /\b(PROYECTISTA|PROFESIONAL|INGENIERO|ARQUITECTO|CONSTRUCTOR|DISENADOR)\b/.test(normFile);
+  const hasPropietarioKeyword =
+    /\b(PROPIETARIO|PROPIETARIA|DUENO|DUENA|CLIENTE|TITULAR)\b/.test(normFile);
+
+  if (isCertDominio) {
+    if (/\b(DOMINIO|VIGENTE|CBR|CONSERVADOR|INSCRIPCION|HIPOTECA|FOJAS)\b/.test(normFile)) {
+      score += 75;
+    }
+  }
+
+  if (isCedulaProp) {
+    if (hasIdKeyword && hasPropietarioKeyword) {
+      score += 110;
+    } else if (hasIdKeyword && !hasProyectistaKeyword && !/\bTITULO\b/.test(normFile)) {
+      score += 70;
+    } else if (hasProyectistaKeyword) {
+      score -= 40;
+    }
+  }
+
+  if (isCedulaProy) {
+    if (hasIdKeyword && hasProyectistaKeyword) {
+      score += 115;
+    } else if (hasPropietarioKeyword) {
+      score -= 40;
+    }
+  }
+
+  if (isTituloProy) {
+    if (/\b(TITULO|DIPLOMA|CERTIFICADO DE TITULO|GRADO)\b/.test(normFile)) {
+      score += 95;
+      if (hasProyectistaKeyword) score += 20;
+    }
+    if (/\bDOMINIO\b/.test(normFile)) {
+      score -= 60;
+    }
+  }
+
+  if (isFactibilidad) {
+    if (/\b(FACTIBILIDAD|APR|ESVAL|ESSBIO|AGUAS|POTABLE|AP)\b/.test(normFile)) {
+      score += 85;
+    }
+  }
+
+  if (isPlanoAlc) {
+    if (/\b(PLANO|PLANOS|LAMINA|LAMINAS)\b/.test(normFile)) {
+      score += 75;
+      if (/\b(ALC|ALCANTARILLADO|SANITARIO)\b/.test(normFile)) score += 35;
+      if (/\bUBICACION\b/.test(normFile)) score -= 25;
+    }
+  }
+
+  if (isCatalogos) {
+    if (
+      /\b(CATALOGO|CATALOGOS|FICHA|FICHAS|BROCHURE|MANUAL|FOLLETO|ROTOPLASTIC|INFRAPLAST|BIODIGESTOR|FOSA|PLANTA|EQUIPO|TECNICA)\b/.test(
+        normFile
+      )
+    ) {
+      score += 85;
+    }
+  }
+
+  return Math.max(0, score);
+}
+
+export interface FolderMatchResult {
+  matched: Record<string, File>;
+  unmatched: File[];
+}
+
+export function matchPdfsToCarpetaItems(
+  files: File[],
+  items: CarpetaIngresoItem[]
+): FolderMatchResult {
+  const pdfFiles = files.filter(
+    (f) =>
+      (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) &&
+      !f.name.startsWith('._') &&
+      !f.name.startsWith('~$')
+  );
+
+  // Prefer shallower files (root of selected folder) before deeper nested ones
+  const sortedPdfs = [...pdfFiles].sort((a, b) => {
+    const relA = (a as File & { webkitRelativePath?: string }).webkitRelativePath || a.name;
+    const relB = (b as File & { webkitRelativePath?: string }).webkitRelativePath || b.name;
+    const depthA = relA.split('/').length;
+    const depthB = relB.split('/').length;
+    if (depthA !== depthB) return depthA - depthB;
+    return a.name.localeCompare(b.name, 'es');
+  });
+
+  const uploadItems = items.filter((it) => it.source === 'upload');
+  const candidates: Array<{ fileIdx: number; itemId: string; score: number }> = [];
+
+  for (let i = 0; i < sortedPdfs.length; i += 1) {
+    const file = sortedPdfs[i];
+    for (const item of uploadItems) {
+      const score = scorePdfForItem(file.name, item);
+      if (score >= 35) {
+        candidates.push({ fileIdx: i, itemId: item.id, score });
+      }
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  const usedFiles = new Set<number>();
+  const usedItems = new Set<string>();
+  const matched: Record<string, File> = {};
+
+  for (const cand of candidates) {
+    if (usedFiles.has(cand.fileIdx) || usedItems.has(cand.itemId)) continue;
+    usedFiles.add(cand.fileIdx);
+    usedItems.add(cand.itemId);
+    matched[cand.itemId] = sortedPdfs[cand.fileIdx];
+  }
+
+  const unmatched = sortedPdfs.filter((_, idx) => !usedFiles.has(idx));
+  return { matched, unmatched };
+}
+
 // ---------------------------------------------------------------------------
 // Single file & ZIP packaging
 // ---------------------------------------------------------------------------

@@ -1,20 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   CheckCircle2,
   Download,
   FolderOpen,
+  Loader2,
   Save,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import type { UploadedPdfFile } from '../lib/carpetaIngreso';
 import {
   deleteSavedProject,
+  exportFullProjectBackupZip,
   exportProjectToJsonFile,
   getSuggestedProjectName,
   hydrateProjectData,
   listSavedProjects,
+  parseImportedBackupZip,
   parseImportedProjectJson,
   saveProjectToBrowser,
   type SavedProjectRecord,
@@ -24,9 +29,15 @@ import type { ProjectData } from '../lib/types';
 interface SaveLoadModalProps {
   open: boolean;
   project: ProjectData;
+  uploadedFiles: Record<string, UploadedPdfFile>;
   activeProjectName?: string | null;
   onClose: () => void;
   onLoadProject: (loaded: ProjectData, message: string, projectName?: string) => void;
+  onLoadBackup: (
+    loaded: ProjectData,
+    restoredFiles: Record<string, UploadedPdfFile>,
+    message: string
+  ) => void;
   onSavedProjectName?: (name: string) => void;
   onNotify: (message: string) => void;
 }
@@ -34,14 +45,17 @@ interface SaveLoadModalProps {
 export function SaveLoadModal({
   open,
   project,
+  uploadedFiles,
   activeProjectName,
   onClose,
   onLoadProject,
+  onLoadBackup,
   onSavedProjectName,
   onNotify,
 }: SaveLoadModalProps) {
   const [savedList, setSavedList] = useState<SavedProjectRecord[]>([]);
   const [projectName, setProjectName] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
@@ -99,6 +113,60 @@ export function SaveLoadModal({
     } catch {
       setFeedback({ type: 'error', text: 'No se pudo leer el archivo seleccionado.' });
     } finally {
+      e.target.value = '';
+    }
+  };
+
+  const uploadedPdfCount = Object.keys(uploadedFiles).length;
+
+  const handleExportBackupZip = async () => {
+    setBackupBusy(true);
+    setFeedback(null);
+    try {
+      const res = await exportFullProjectBackupZip(project, uploadedFiles);
+      setFeedback({
+        type: 'ok',
+        text: `Respaldo completo exportado: ${res.zipFileName} (${res.pdfCount} ${
+          res.pdfCount === 1 ? 'PDF' : 'PDFs'
+        }).`,
+      });
+      onNotify(`Respaldo ${res.zipFileName} exportado`);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'No se pudo generar el respaldo completo (.zip).',
+      });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleImportBackupZip = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBackupBusy(true);
+    setFeedback(null);
+    try {
+      const parsed = await parseImportedBackupZip(file);
+      if (!parsed.ok) {
+        setFeedback({ type: 'error', text: parsed.error });
+      } else {
+        onLoadBackup(
+          parsed.project,
+          parsed.uploadedFiles,
+          `Respaldo cargado desde ${file.name} (${parsed.pdfCount} ${
+            parsed.pdfCount === 1 ? 'PDF' : 'PDFs'
+          })`
+        );
+        onClose();
+      }
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'No se pudo leer el archivo ZIP de respaldo.',
+      });
+    } finally {
+      setBackupBusy(false);
       e.target.value = '';
     }
   };
@@ -181,10 +249,10 @@ export function SaveLoadModal({
           {/* Section 1: Export / Import JSON file */}
           <section className="space-y-2.5">
             <h3 className="text-xs font-semibold text-slate-900">
-              Archivo de datos (.json)
+              Archivo de datos liviano (.json)
             </h3>
             <p className="text-xs text-slate-600">
-              Guarda en un solo archivo todo el proyecto (Memoria de Cálculo, Especificaciones Técnicas, Pendientes de Cámaras y configuración de Tablas DXF) o carga un archivo guardado previamente.
+              Guarda en un archivo liviano los datos del proyecto (Memoria, EETT, Pendientes, Tablas DXF y lista de Carpeta de Ingreso) sin incluir los PDF adjuntos.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <button
@@ -204,6 +272,51 @@ export function SaveLoadModal({
                   accept=".json,application/json"
                   className="hidden"
                   onChange={handleImportJson}
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* Section 1b: Full Backup (.zip) with PDFs */}
+          <section className="space-y-2.5 pt-5 border-t border-slate-200">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-slate-900">
+                Respaldo completo (.zip)
+              </h3>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                {uploadedPdfCount} {uploadedPdfCount === 1 ? 'PDF cargado' : 'PDFs cargados'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600">
+              Empaqueta todo el proyecto junto con los PDF subidos en Carpeta de Ingreso para trasladarlo a otro equipo y restaurarlo completo.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                disabled={backupBusy}
+                onClick={() => void handleExportBackupZip()}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-md bg-[#1D4ED8] text-white hover:bg-[#1E40AF] disabled:opacity-50 transition-colors whitespace-nowrap"
+              >
+                {backupBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Archive className="w-3.5 h-3.5" />
+                )}
+                Respaldo completo (.zip)
+              </button>
+
+              <label
+                className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-md border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 transition-colors whitespace-nowrap ${
+                  backupBusy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'
+                }`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Restaurar respaldo (.zip)
+                <input
+                  type="file"
+                  accept=".zip,application/zip"
+                  className="hidden"
+                  onChange={handleImportBackupZip}
                 />
               </label>
             </div>

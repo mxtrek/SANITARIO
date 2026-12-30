@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Archive,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   FileCheck2,
   FileText,
   Folder,
+  FolderUp,
   Loader2,
   Pencil,
   Plus,
@@ -25,7 +27,9 @@ import {
   createDefaultCarpetaItems,
   downloadCarpetaIngresoZip,
   formatFileSize,
+  matchPdfsToCarpetaItems,
   sanitizeCodeSuffix,
+  sanitizeFileSegment,
   sanitizeFolderName,
   suggestCodeFromProject,
   triggerBlobDownload,
@@ -35,6 +39,7 @@ import {
 } from '../lib/carpetaIngreso';
 import { generateEettPdfBlob } from '../lib/eettPdfExport';
 import { generateMemoriaPdfBlob } from '../lib/pdfExport';
+import { exportFullProjectBackupZip } from '../lib/projectStorage';
 import type { ProjectData } from '../lib/types';
 
 interface CarpetaIngresoWorkspaceProps {
@@ -46,6 +51,7 @@ interface CarpetaIngresoWorkspaceProps {
     next: CarpetaIngresoConfig | ((prev: CarpetaIngresoConfig) => CarpetaIngresoConfig)
   ) => void;
   onUploadFile: (itemId: string, file: File) => void;
+  onUploadManyFiles: (entries: Record<string, File>) => void;
   onRemoveFile: (itemId: string) => void;
 }
 
@@ -62,6 +68,7 @@ export function CarpetaIngresoWorkspace({
   canExportMemoria,
   onChangeConfig,
   onUploadFile,
+  onUploadManyFiles,
   onRemoveFile,
 }: CarpetaIngresoWorkspaceProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -70,14 +77,24 @@ export function CarpetaIngresoWorkspace({
   const [newDocName, setNewDocName] = useState('');
   const [newDocUseCode, setNewDocUseCode] = useState(true);
   const [buildingZip, setBuildingZip] = useState(false);
+  const [buildingBackup, setBuildingBackup] = useState(false);
   const [progressText, setProgressText] = useState<string | null>(null);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [unmatchedFiles, setUnmatchedFiles] = useState<File[]>([]);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
   const [previewModal, setPreviewModal] = useState<PreviewModalState | null>(null);
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const el = folderInputRef.current;
+    if (!el) return;
+    el.setAttribute('webkitdirectory', '');
+    el.setAttribute('directory', '');
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -185,6 +202,101 @@ export function CarpetaIngresoWorkspace({
     }
     setFeedback(null);
     onUploadFile(itemId, file);
+  };
+
+  const handleFolderSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (fileList.length === 0) return;
+
+    const { matched, unmatched } = matchPdfsToCarpetaItems(fileList, config.items);
+    const matchedCount = Object.keys(matched).length;
+
+    if (matchedCount === 0 && unmatched.length === 0) {
+      setFeedback({
+        type: 'warning',
+        text: 'No se encontraron archivos PDF dentro de la carpeta seleccionada.',
+      });
+      return;
+    }
+
+    if (matchedCount > 0) {
+      onUploadManyFiles(matched);
+    }
+    setUnmatchedFiles(unmatched);
+
+    if (matchedCount > 0 && unmatched.length === 0) {
+      setFeedback({
+        type: 'success',
+        text: `Se importaron y asignaron ${matchedCount} ${
+          matchedCount === 1 ? 'PDF' : 'PDFs'
+        } automáticamente desde la carpeta.`,
+      });
+    } else if (matchedCount > 0 && unmatched.length > 0) {
+      setFeedback({
+        type: 'warning',
+        text: `Se asignaron ${matchedCount} ${
+          matchedCount === 1 ? 'PDF' : 'PDFs'
+        } automáticamente. Quedaron ${unmatched.length} sin asignar (puedes asignarlos abajo).`,
+      });
+    } else {
+      setFeedback({
+        type: 'warning',
+        text: `Se encontraron ${unmatched.length} PDF en la carpeta, pero ningún nombre coincidió automáticamente. Asígnalos abajo en un clic.`,
+      });
+    }
+  };
+
+  const handleAssignUnmatched = (fileIdx: number, targetItemId: string) => {
+    const file = unmatchedFiles[fileIdx];
+    if (!file || !targetItemId) return;
+    onUploadFile(targetItemId, file);
+    setUnmatchedFiles((prev) => prev.filter((_, idx) => idx !== fileIdx));
+  };
+
+  const handleAddUnmatchedAsNewRow = (fileIdx: number) => {
+    const file = unmatchedFiles[fileIdx];
+    if (!file) return;
+    const rawBase = file.name.replace(/\.pdf$/i, '').replace(/^\d+[_\s-]+/, '');
+    const cleanBase = sanitizeFileSegment(rawBase).toUpperCase() || 'DOCUMENTO_ADICIONAL';
+    const id = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    onChangeConfig((prev) => ({
+      ...prev,
+      items: [
+        ...prev.items,
+        {
+          id,
+          source: 'upload',
+          baseName: cleanBase,
+          includeProjectCode: true,
+          included: true,
+        },
+      ],
+    }));
+    onUploadFile(id, file);
+    setUnmatchedFiles((prev) => prev.filter((_, idx) => idx !== fileIdx));
+  };
+
+  const handleExportFullBackup = async () => {
+    setBuildingBackup(true);
+    setFeedback(null);
+    try {
+      const res = await exportFullProjectBackupZip(project, uploadedFiles);
+      setFeedback({
+        type: 'success',
+        text: `Respaldo completo "${res.zipFileName}" descargado (proyecto + ${res.pdfCount} ${
+          res.pdfCount === 1 ? 'PDF' : 'PDFs'
+        }). Puedes restaurarlo desde Proyectos / JSON.`,
+      });
+    } catch (err) {
+      console.error(err);
+      setFeedback({
+        type: 'error',
+        text: 'No se pudo generar el respaldo completo en ZIP.',
+      });
+    } finally {
+      setBuildingBackup(false);
+    }
   };
 
   const openPreview = async (item: CarpetaIngresoItem) => {
@@ -373,13 +485,28 @@ export function CarpetaIngresoWorkspace({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              disabled={buildingZip || stats.readyCount === 0}
+              disabled={buildingBackup || buildingZip}
+              onClick={() => void handleExportFullBackup()}
+              title="Descarga un ZIP con los datos del proyecto y todos los PDF cargados para abrirlo en otro equipo"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap"
+            >
+              {buildingBackup ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Archive className="w-3.5 h-3.5" />
+              )}
+              Respaldo completo (.zip)
+            </button>
+
+            <button
+              type="button"
+              disabled={buildingZip || buildingBackup || stats.readyCount === 0}
               onClick={() => void handleDownloadZip()}
               className={`inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                buildingZip || stats.readyCount === 0
+                buildingZip || buildingBackup || stats.readyCount === 0
                   ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
                   : 'bg-[#B91C1C] text-white hover:bg-[#991B1B]'
               }`}
@@ -444,7 +571,24 @@ export function CarpetaIngresoWorkspace({
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                accept="application/pdf,.pdf"
+                className="hidden"
+                onChange={handleFolderSelected}
+              />
+              <button
+                type="button"
+                onClick={() => folderInputRef.current?.click()}
+                title="Selecciona una carpeta de tu PC o sincronizada de OneDrive para cargar y asignar los PDF automáticamente"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-[#1D4ED8] text-white hover:bg-[#1E40AF] transition-colors"
+              >
+                <FolderUp className="w-3.5 h-3.5" />
+                Importar carpeta
+              </button>
               <button
                 type="button"
                 onClick={() => setShowAddRow((v) => !v)}
@@ -464,6 +608,83 @@ export function CarpetaIngresoWorkspace({
               </button>
             </div>
           </div>
+
+          {/* Unmatched PDFs from imported folder */}
+          {unmatchedFiles.length > 0 && (
+            <div className="px-4 py-3 border-b border-amber-200 bg-amber-50/70 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-amber-900">
+                  PDFs de la carpeta sin asignar automáticamente ({unmatchedFiles.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setUnmatchedFiles([])}
+                  className="text-[11px] font-medium text-amber-800 hover:text-amber-950"
+                >
+                  Descartar todos
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {unmatchedFiles.map((file, fIdx) => (
+                  <div
+                    key={`${file.name}-${file.size}-${fIdx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-md px-3 py-1.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-3.5 h-3.5 text-[#B91C1C] shrink-0" />
+                      <span className="font-medium text-slate-900 truncate max-w-[260px]">
+                        {file.name}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                        {formatFileSize(file.size)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleAssignUnmatched(fIdx, e.target.value);
+                          }
+                        }}
+                        className="px-2 py-1 text-xs bg-white border border-slate-300 rounded text-slate-800 focus:outline-none focus:border-slate-900"
+                      >
+                        <option value="">Asignar a fila…</option>
+                        {config.items
+                          .filter((it) => it.source === 'upload')
+                          .map((it) => (
+                            <option key={it.id} value={it.id}>
+                              {computedNames[it.id]?.order
+                                ? `${String(computedNames[it.id].order).padStart(2, '0')}_`
+                                : ''}
+                              {it.baseName}
+                              {uploadedFiles[it.id] ? ' (reemplazar)' : ''}
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleAddUnmatchedAsNewRow(fIdx)}
+                        className="px-2 py-1 text-[11px] font-medium rounded border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 whitespace-nowrap"
+                      >
+                        + Nueva fila
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUnmatchedFiles((prev) => prev.filter((_, i) => i !== fIdx))
+                        }
+                        aria-label={`Descartar ${file.name}`}
+                        className="p-1 text-slate-400 hover:text-slate-800"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Add Document Inline Panel */}
           {showAddRow && (

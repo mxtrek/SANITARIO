@@ -34,6 +34,7 @@ import {
   clearStoredPdfs,
   deleteStoredPdf,
   loadStoredPdfs,
+  replaceAllStoredPdfs,
   saveStoredPdf,
   type CarpetaIngresoConfig,
   type UploadedPdfFile,
@@ -271,6 +272,20 @@ export default function App() {
     setStatusMessage(message);
   };
 
+  const handleLoadFullBackup = (
+    loaded: ProjectData,
+    restoredFiles: Record<string, UploadedPdfFile>,
+    message: string
+  ) => {
+    setProject(loaded);
+    setUploadedPdfs(restoredFiles);
+    void replaceAllStoredPdfs(restoredFiles);
+    setActiveProjectName(null);
+    setStep(0);
+    setExportError(null);
+    setStatusMessage(message);
+  };
+
   const handleQuickSave = () => {
     const targetName = activeProjectName?.trim() || getSuggestedProjectName(project);
     try {
@@ -330,6 +345,21 @@ export default function App() {
     };
     setUploadedPdfs((prev) => ({ ...prev, [itemId]: uploaded }));
     void saveStoredPdf(itemId, uploaded);
+  };
+
+  const handleUploadManyCarpetaPdfs = (entries: Record<string, File>) => {
+    const mapped: Record<string, UploadedPdfFile> = {};
+    for (const [itemId, file] of Object.entries(entries)) {
+      const uploaded: UploadedPdfFile = {
+        fileName: file.name,
+        size: file.size,
+        lastModified: file.lastModified,
+        blob: file,
+      };
+      mapped[itemId] = uploaded;
+      void saveStoredPdf(itemId, uploaded);
+    }
+    setUploadedPdfs((prev) => ({ ...prev, ...mapped }));
   };
 
   const handleRemoveCarpetaPdf = (itemId: string) => {
@@ -742,6 +772,7 @@ export default function App() {
             canExportMemoria={canExportMemoria}
             onChangeConfig={handleCarpetaIngresoChange}
             onUploadFile={handleUploadCarpetaPdf}
+            onUploadManyFiles={handleUploadManyCarpetaPdfs}
             onRemoveFile={handleRemoveCarpetaPdf}
           />
         </main>
@@ -935,9 +966,11 @@ export default function App() {
       <SaveLoadModal
         open={saveModalOpen}
         project={project}
+        uploadedFiles={uploadedPdfs}
         activeProjectName={activeProjectName}
         onClose={() => setSaveModalOpen(false)}
         onLoadProject={handleLoadProject}
+        onLoadBackup={handleLoadFullBackup}
         onSavedProjectName={(name) => setActiveProjectName(name)}
         onNotify={(msg) => setStatusMessage(msg)}
       />
