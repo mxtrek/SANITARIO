@@ -35,7 +35,7 @@ export function StepIdentificacion({ project, onChange }: StepIdentificacionProp
 
   const handleImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    field: 'logoImageDataUrl' | 'firmaImageDataUrl'
+    field: 'logoImageDataUrl' | 'firmaImageDataUrl' | 'firmaPropietarioImageDataUrl'
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -313,36 +313,75 @@ export function StepIdentificacion({ project, onChange }: StepIdentificacionProp
             </div>
           </div>
 
-          <div className="space-y-2 pt-1">
-            <label className={labelCls}>Firma digital proyectista (opcional)</label>
-            <div className="flex items-center gap-3">
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-slate-300 rounded-md bg-white text-slate-700 hover:bg-slate-50 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>{project.firmaImageDataUrl ? 'Cambiar firma' : 'Subir firma (PNG/JPG)'}</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={(e) => handleImageUpload(e, 'firmaImageDataUrl')}
-                />
-              </label>
+          <div className="space-y-3 pt-1">
+            <div className="space-y-2">
+              <label className={labelCls}>Firma digital proyectista (opcional)</label>
+              <div className="flex items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-slate-300 rounded-md bg-white text-slate-700 hover:bg-slate-50 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{project.firmaImageDataUrl ? 'Cambiar firma' : 'Subir firma (PNG/JPG)'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => handleImageUpload(e, 'firmaImageDataUrl')}
+                  />
+                </label>
+                {project.firmaImageDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => onChange({ firmaImageDataUrl: null })}
+                    className="text-xs text-red-700 hover:underline"
+                  >
+                    Quitar
+                  </button>
+                )}
+              </div>
               {project.firmaImageDataUrl && (
-                <button
-                  type="button"
-                  onClick={() => onChange({ firmaImageDataUrl: null })}
-                  className="text-xs text-red-700 hover:underline"
-                >
-                  Quitar
-                </button>
+                <img
+                  src={project.firmaImageDataUrl}
+                  alt="Firma proyectista cargada"
+                  className="h-10 object-contain border border-slate-200 bg-white px-2 py-1 rounded"
+                />
               )}
             </div>
-            {project.firmaImageDataUrl && (
-              <img
-                src={project.firmaImageDataUrl}
-                alt="Firma cargada"
-                className="h-10 object-contain border border-slate-200 bg-white px-2 py-1 rounded"
-              />
-            )}
+
+            <div className="space-y-2 pt-1 border-t border-slate-100">
+              <label className={labelCls}>Firma digital propietario (opcional)</label>
+              <div className="flex items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-slate-300 rounded-md bg-white text-slate-700 hover:bg-slate-50 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {project.firmaPropietarioImageDataUrl
+                      ? 'Cambiar firma'
+                      : 'Subir firma (PNG/JPG)'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => handleImageUpload(e, 'firmaPropietarioImageDataUrl')}
+                  />
+                </label>
+                {project.firmaPropietarioImageDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => onChange({ firmaPropietarioImageDataUrl: null })}
+                    className="text-xs text-red-700 hover:underline"
+                  >
+                    Quitar
+                  </button>
+                )}
+              </div>
+              {project.firmaPropietarioImageDataUrl && (
+                <img
+                  src={project.firmaPropietarioImageDataUrl}
+                  alt="Firma propietario cargada"
+                  className="h-10 object-contain border border-slate-200 bg-white px-2 py-1 rounded"
+                />
+              )}
+            </div>
+
             <label className="flex items-center gap-2 pt-1 text-xs text-slate-700 cursor-pointer">
               <input
                 type="checkbox"

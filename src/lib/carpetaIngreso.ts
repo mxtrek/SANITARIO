@@ -24,6 +24,11 @@ export interface UploadedPdfFile {
   size: number;
   lastModified: number;
   blob: Blob;
+  originalBlob?: Blob;
+  signedWith?: {
+    proyectista: boolean;
+    propietario: boolean;
+  };
 }
 
 export interface CarpetaDocumentPreset {
@@ -316,6 +321,11 @@ interface StoredPdfRecord {
   size: number;
   lastModified: number;
   blob: Blob;
+  originalBlob?: Blob;
+  signedWith?: {
+    proyectista: boolean;
+    propietario: boolean;
+  };
 }
 
 function openPdfDb(): Promise<IDBDatabase | null> {
@@ -357,6 +367,8 @@ export async function loadStoredPdfs(): Promise<Record<string, UploadedPdfFile>>
               size: row.size,
               lastModified: row.lastModified,
               blob: row.blob,
+              ...(row.originalBlob instanceof Blob ? { originalBlob: row.originalBlob } : {}),
+              ...(row.signedWith ? { signedWith: row.signedWith } : {}),
             };
           }
         }
@@ -385,6 +397,8 @@ export async function saveStoredPdf(
         size: file.size,
         lastModified: file.lastModified,
         blob: file.blob,
+        ...(file.originalBlob ? { originalBlob: file.originalBlob } : {}),
+        ...(file.signedWith ? { signedWith: file.signedWith } : {}),
       };
       store.put(record);
       tx.oncomplete = () => resolve();
@@ -442,6 +456,8 @@ export async function replaceAllStoredPdfs(
           size: file.size,
           lastModified: file.lastModified,
           blob: file.blob,
+          ...(file.originalBlob ? { originalBlob: file.originalBlob } : {}),
+          ...(file.signedWith ? { signedWith: file.signedWith } : {}),
         };
         store.put(record);
       }

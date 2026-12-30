@@ -1080,7 +1080,7 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
                 <img
                   src={project.firmaImageDataUrl}
                   alt="Firma proyectista"
-                  className="max-h-14 object-contain"
+                  className="max-h-14 max-w-[180px] object-contain"
                 />
               ) : (
                 <div className="w-48 border-b border-neutral-500" />
@@ -1091,7 +1091,15 @@ export function MemoriaPreview({ project, zoom = 0.72 }: MemoriaPreviewProps) {
           </div>
           <div>
             <div className="h-14 flex items-end justify-center pb-1">
-              <div className="w-48 border-b border-neutral-500" />
+              {project.firmaPropietarioImageDataUrl ? (
+                <img
+                  src={project.firmaPropietarioImageDataUrl}
+                  alt="Firma propietario"
+                  className="max-h-14 max-w-[180px] object-contain"
+                />
+              ) : (
+                <div className="w-48 border-b border-neutral-500" />
+              )}
             </div>
             <div>{(project.propietario || 'NOMBRE PROPIETARIO').toUpperCase()}</div>
             <div>PROPIETARIO</div>

@@ -34,6 +34,7 @@ import {
   TABLA_TUBERIAS_SECUNDARIAS,
 } from './normativa';
 import { getDocFontSpec } from './docFonts';
+import { fitSizeContain, getDataUrlDimensions } from './imageFit';
 import type { CamaraCortadoraJabon, CamaraDesgrasadora, ProjectData } from './types';
 
 let FONT = 'Arial';
@@ -670,6 +671,24 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
   const firmaBytes = project.firmaImageDataUrl
     ? await normalizeImageToPngBytes(project.firmaImageDataUrl)
     : null;
+  const firmaDims = project.firmaImageDataUrl
+    ? await getDataUrlDimensions(project.firmaImageDataUrl)
+    : null;
+  const firmaFit = fitSizeContain(firmaDims?.width ?? 155, firmaDims?.height ?? 52, 155, 52, 'bottom');
+
+  const firmaPropietarioBytes = project.firmaPropietarioImageDataUrl
+    ? await normalizeImageToPngBytes(project.firmaPropietarioImageDataUrl)
+    : null;
+  const firmaPropietarioDims = project.firmaPropietarioImageDataUrl
+    ? await getDataUrlDimensions(project.firmaPropietarioImageDataUrl)
+    : null;
+  const firmaPropietarioFit = fitSizeContain(
+    firmaPropietarioDims?.width ?? 155,
+    firmaPropietarioDims?.height ?? 52,
+    155,
+    52,
+    'bottom'
+  );
 
   let qrBytes: Uint8Array | null = null;
   if (project.incluirQR && (project.proyectista || project.proyectistaEmail || project.proyectistaTelefono)) {
@@ -1927,7 +1946,10 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
           new ImageRun({
             type: 'png',
             data: firmaBytes,
-            transformation: { width: 150, height: 50 },
+            transformation: {
+              width: Math.max(1, Math.round(firmaFit.width)),
+              height: Math.max(1, Math.round(firmaFit.height)),
+            },
           }),
         ],
       })
@@ -1971,14 +1993,36 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
     })
   );
 
-  const rightSigChildren: Paragraph[] = [
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: firmaBytes ? 240 : 260, after: 40 },
-      children: [
-        new TextRun({ text: '______________________________', font: FONT, size: 18, color: '555555' }),
-      ],
-    }),
+  const rightSigChildren: Paragraph[] = [];
+  if (firmaPropietarioBytes && firmaPropietarioBytes.length > 0) {
+    rightSigChildren.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 80, after: 40 },
+        children: [
+          new ImageRun({
+            type: 'png',
+            data: firmaPropietarioBytes,
+            transformation: {
+              width: Math.max(1, Math.round(firmaPropietarioFit.width)),
+              height: Math.max(1, Math.round(firmaPropietarioFit.height)),
+            },
+          }),
+        ],
+      })
+    );
+  } else {
+    rightSigChildren.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: firmaBytes ? 240 : 260, after: 40 },
+        children: [
+          new TextRun({ text: '______________________________', font: FONT, size: 18, color: '555555' }),
+        ],
+      })
+    );
+  }
+  rightSigChildren.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 20 },
@@ -2003,8 +2047,8 @@ export async function generateMemoriaWord(project: ProjectData): Promise<void> {
           bold: true,
         }),
       ],
-    }),
-  ];
+    })
+  );
 
   docChildren.push(
     new Table({

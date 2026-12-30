@@ -160,6 +160,7 @@ export interface ProjectData {
   logoTexto: string; // e.g. "M|A|S|"
   logoImageDataUrl: string | null;
   firmaImageDataUrl: string | null;
+  firmaPropietarioImageDataUrl: string | null;
   incluirQR: boolean;
   incluirTabla3CuatroPorCiento: boolean;
 

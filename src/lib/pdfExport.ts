@@ -14,6 +14,7 @@ import {
   TABLA_TUBERIAS_SECUNDARIAS,
 } from './normativa';
 import { ensureCustomPdfFont } from './docFonts';
+import { fitSizeContain, getDataUrlDimensions } from './imageFit';
 import { drawJustifiedPlainLine, drawJustifiedRuns } from './pdfText';
 import type { ProjectData } from './types';
 
@@ -1325,21 +1326,38 @@ async function buildMemoriaPdfDoc(project: ProjectData): Promise<jsPDF> {
   const leftCenterX = marginL + contentW * 0.25;
   const rightCenterX = marginL + contentW * 0.75;
 
-  if (project.firmaImageDataUrl) {
-    try {
-      doc.addImage(project.firmaImageDataUrl, leftCenterX - 24, y - 16, 48, 16, undefined, 'FAST');
-    } catch {
-      // ignore invalid image
+  const drawFittedSignature = async (dataUrl: string | null, centerX: number) => {
+    if (dataUrl) {
+      try {
+        let dims = await getDataUrlDimensions(dataUrl);
+        if (!dims) {
+          const props = doc.getImageProperties(dataUrl);
+          if (props && props.width > 0 && props.height > 0) {
+            dims = { width: props.width, height: props.height };
+          }
+        }
+        const fit = fitSizeContain(dims?.width ?? 48, dims?.height ?? 16, 48, 16, 'bottom');
+        doc.addImage(
+          dataUrl,
+          centerX - fit.width / 2,
+          y - fit.height,
+          fit.width,
+          fit.height,
+          undefined,
+          'FAST'
+        );
+        return;
+      } catch {
+        // fallback to line below
+      }
     }
-  } else {
     doc.setDrawColor(100, 100, 100);
     doc.setLineWidth(0.25);
-    doc.line(leftCenterX - 28, y, leftCenterX + 28, y);
-  }
+    doc.line(centerX - 28, y, centerX + 28, y);
+  };
 
-  doc.setDrawColor(100, 100, 100);
-  doc.setLineWidth(0.25);
-  doc.line(rightCenterX - 28, y, rightCenterX + 28, y);
+  await drawFittedSignature(project.firmaImageDataUrl, leftCenterX);
+  await drawFittedSignature(project.firmaPropietarioImageDataUrl, rightCenterX);
 
   y += 4.5;
   doc.setFont(pdfFont, 'bold');

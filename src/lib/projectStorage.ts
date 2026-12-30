@@ -174,6 +174,10 @@ export function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData
     logoTexto: typeof src.logoTexto === 'string' ? src.logoTexto : blank.logoTexto,
     logoImageDataUrl: typeof src.logoImageDataUrl === 'string' ? src.logoImageDataUrl : null,
     firmaImageDataUrl: typeof src.firmaImageDataUrl === 'string' ? src.firmaImageDataUrl : null,
+    firmaPropietarioImageDataUrl:
+      typeof src.firmaPropietarioImageDataUrl === 'string'
+        ? src.firmaPropietarioImageDataUrl
+        : null,
     incluirQR: typeof src.incluirQR === 'boolean' ? src.incluirQR : blank.incluirQR,
     incluirTabla3CuatroPorCiento:
       typeof src.incluirTabla3CuatroPorCiento === 'boolean'

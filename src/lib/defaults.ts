@@ -88,6 +88,7 @@ export function createExampleProject(): ProjectData {
     logoTexto: 'M|A|S|',
     logoImageDataUrl: null,
     firmaImageDataUrl: null,
+    firmaPropietarioImageDataUrl: null,
     incluirQR: true,
     incluirTabla3CuatroPorCiento: false,
 
@@ -237,6 +238,7 @@ export function createBlankProject(): ProjectData {
     logoTexto: 'M|A|S|',
     logoImageDataUrl: null,
     firmaImageDataUrl: null,
+    firmaPropietarioImageDataUrl: null,
     incluirQR: true,
     incluirTabla3CuatroPorCiento: false,
 

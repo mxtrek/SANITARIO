@@ -362,6 +362,11 @@ export default function App() {
     setUploadedPdfs((prev) => ({ ...prev, ...mapped }));
   };
 
+  const handleUpdateCarpetaPdf = (itemId: string, nextFile: UploadedPdfFile) => {
+    setUploadedPdfs((prev) => ({ ...prev, [itemId]: nextFile }));
+    void saveStoredPdf(itemId, nextFile);
+  };
+
   const handleRemoveCarpetaPdf = (itemId: string) => {
     setUploadedPdfs((prev) => {
       const next = { ...prev };
@@ -773,7 +778,13 @@ export default function App() {
             onChangeConfig={handleCarpetaIngresoChange}
             onUploadFile={handleUploadCarpetaPdf}
             onUploadManyFiles={handleUploadManyCarpetaPdfs}
+            onUpdateUploadedFile={handleUpdateCarpetaPdf}
             onRemoveFile={handleRemoveCarpetaPdf}
+            onGoToSignaturesSetup={() => {
+              setActiveSection('documentos');
+              setStep(0);
+              setMobileView('form');
+            }}
           />
         </main>
       ) : (

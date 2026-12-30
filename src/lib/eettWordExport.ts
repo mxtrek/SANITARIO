@@ -20,6 +20,7 @@ import {
 import QRCode from 'qrcode';
 import { getDocFontSpec } from './docFonts';
 import { buildEettDocument, type EettBlock } from './eettContent';
+import { fitSizeContain, getDataUrlDimensions } from './imageFit';
 import type { ProjectData } from './types';
 
 const THIN_BORDER = {
@@ -170,6 +171,24 @@ export async function generateEettWord(project: ProjectData): Promise<void> {
   const firmaBytes = project.firmaImageDataUrl
     ? await normalizeImageToPngBytes(project.firmaImageDataUrl)
     : null;
+  const firmaDims = project.firmaImageDataUrl
+    ? await getDataUrlDimensions(project.firmaImageDataUrl)
+    : null;
+  const firmaFit = fitSizeContain(firmaDims?.width ?? 155, firmaDims?.height ?? 54, 155, 54, 'bottom');
+
+  const firmaPropietarioBytes = project.firmaPropietarioImageDataUrl
+    ? await normalizeImageToPngBytes(project.firmaPropietarioImageDataUrl)
+    : null;
+  const firmaPropietarioDims = project.firmaPropietarioImageDataUrl
+    ? await getDataUrlDimensions(project.firmaPropietarioImageDataUrl)
+    : null;
+  const firmaPropietarioFit = fitSizeContain(
+    firmaPropietarioDims?.width ?? 155,
+    firmaPropietarioDims?.height ?? 54,
+    155,
+    54,
+    'bottom'
+  );
 
   let qrBytes: Uint8Array | null = null;
   if (project.incluirQR) {
@@ -711,7 +730,10 @@ export async function generateEettWord(project: ProjectData): Promise<void> {
                         new ImageRun({
                           type: 'png',
                           data: firmaBytes,
-                          transformation: { width: 150, height: 55 },
+                          transformation: {
+                            width: Math.max(1, Math.round(firmaFit.width)),
+                            height: Math.max(1, Math.round(firmaFit.height)),
+                          },
                         }),
                       ]
                     : [
@@ -759,14 +781,25 @@ export async function generateEettWord(project: ProjectData): Promise<void> {
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
                   spacing: { before: 80, after: 40 },
-                  children: [
-                    new TextRun({
-                      text: '____________________________',
-                      font: FONT,
-                      size: 18,
-                      color: '666666',
-                    }),
-                  ],
+                  children: firmaPropietarioBytes
+                    ? [
+                        new ImageRun({
+                          type: 'png',
+                          data: firmaPropietarioBytes,
+                          transformation: {
+                            width: Math.max(1, Math.round(firmaPropietarioFit.width)),
+                            height: Math.max(1, Math.round(firmaPropietarioFit.height)),
+                          },
+                        }),
+                      ]
+                    : [
+                        new TextRun({
+                          text: '____________________________',
+                          font: FONT,
+                          size: 18,
+                          color: '666666',
+                        }),
+                      ],
                 }),
                 new Paragraph({
                   alignment: AlignmentType.CENTER,

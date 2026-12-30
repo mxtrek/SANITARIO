@@ -568,7 +568,15 @@ export function EettPreview({ project, zoom = 0.72 }: EettPreviewProps) {
 
                   <div className="text-center">
                     <div className="h-[54px] flex items-end justify-center mb-1">
-                      <div className="w-40 border-b border-black/40 mb-1" />
+                      {project.firmaPropietarioImageDataUrl ? (
+                        <img
+                          src={project.firmaPropietarioImageDataUrl}
+                          alt="Firma propietario"
+                          className="max-h-[50px] max-w-[170px] object-contain"
+                        />
+                      ) : (
+                        <div className="w-40 border-b border-black/40 mb-1" />
+                      )}
                     </div>
                     <div className="text-[11.5px] font-bold uppercase">
                       {project.propietario || 'PROPIETARIO'}

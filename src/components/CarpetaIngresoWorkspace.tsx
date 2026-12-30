@@ -13,6 +13,7 @@ import {
   Folder,
   FolderUp,
   Loader2,
+  PenTool,
   Pencil,
   Plus,
   RotateCcw,
@@ -41,6 +42,7 @@ import { generateEettPdfBlob } from '../lib/eettPdfExport';
 import { generateMemoriaPdfBlob } from '../lib/pdfExport';
 import { exportFullProjectBackupZip } from '../lib/projectStorage';
 import type { ProjectData } from '../lib/types';
+import { PlanSignatureModal } from './PlanSignatureModal';
 
 interface CarpetaIngresoWorkspaceProps {
   project: ProjectData;
@@ -52,7 +54,9 @@ interface CarpetaIngresoWorkspaceProps {
   ) => void;
   onUploadFile: (itemId: string, file: File) => void;
   onUploadManyFiles: (entries: Record<string, File>) => void;
+  onUpdateUploadedFile: (itemId: string, nextFile: UploadedPdfFile) => void;
   onRemoveFile: (itemId: string) => void;
+  onGoToSignaturesSetup: () => void;
 }
 
 interface PreviewModalState {
@@ -69,7 +73,9 @@ export function CarpetaIngresoWorkspace({
   onChangeConfig,
   onUploadFile,
   onUploadManyFiles,
+  onUpdateUploadedFile,
   onRemoveFile,
+  onGoToSignaturesSetup,
 }: CarpetaIngresoWorkspaceProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -81,6 +87,7 @@ export function CarpetaIngresoWorkspace({
   const [progressText, setProgressText] = useState<string | null>(null);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [unmatchedFiles, setUnmatchedFiles] = useState<File[]>([]);
+  const [signingItemId, setSigningItemId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'warning' | 'error';
     text: string;
@@ -967,35 +974,66 @@ export function CarpetaIngresoWorkspace({
                             />
 
                             {uploaded ? (
-                              <div className="flex items-center justify-between gap-2 w-full bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                  <span className="text-slate-800 font-medium truncate">
-                                    PDF cargado
-                                  </span>
-                                  <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
-                                    {formatFileSize(uploaded.size)}
-                                  </span>
+                              <div className="w-full space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 w-full bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                    <span className="text-slate-800 font-medium truncate">
+                                      {uploaded.signedWith ? 'Plano firmado' : 'PDF cargado'}
+                                    </span>
+                                    <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
+                                      {formatFileSize(uploaded.size)}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        fileInputRefs.current[item.id]?.click()
+                                      }
+                                      className="px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded"
+                                    >
+                                      Cambiar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onRemoveFile(item.id)}
+                                      title="Quitar PDF cargado"
+                                      className="p-1 text-slate-400 hover:text-red-700 rounded"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      fileInputRefs.current[item.id]?.click()
-                                    }
-                                    className="px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded"
-                                  >
-                                    Cambiar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => onRemoveFile(item.id)}
-                                    title="Quitar PDF cargado"
-                                    className="p-1 text-slate-400 hover:text-red-700 rounded"
-                                  >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
+
+                                {(item.id === 'plano-alc' || /PLANO/i.test(item.baseName)) && (
+                                  <div className="flex items-center justify-between gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSigningItemId(item.id)}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors ${
+                                        uploaded.signedWith
+                                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                          : 'border-[#B91C1C]/30 bg-red-50/70 text-[#B91C1C] hover:bg-red-100/80'
+                                      }`}
+                                    >
+                                      <PenTool className="w-3 h-3" />
+                                      {uploaded.signedWith
+                                        ? 'Editar firmas en plano'
+                                        : 'Colocar firmas en plano'}
+                                    </button>
+                                    {uploaded.signedWith && (
+                                      <span className="text-[11px] text-emerald-700 font-medium truncate">
+                                        {[
+                                          uploaded.signedWith.proyectista ? 'Proyectista' : '',
+                                          uploaded.signedWith.propietario ? 'Propietario' : '',
+                                        ]
+                                          .filter(Boolean)
+                                          .join(' + ')}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             ) : (
                               <button
@@ -1133,6 +1171,51 @@ export function CarpetaIngresoWorkspace({
             </div>
           </div>
         </div>
+      )}
+      {/* Plan Signature Placement Modal */}
+      {signingItemId && uploadedFiles[signingItemId] && (
+        <PlanSignatureModal
+          open
+          fileTitle={computedNames[signingItemId]?.fileName ?? uploadedFiles[signingItemId].fileName}
+          uploadedFile={uploadedFiles[signingItemId]}
+          firmaProyectista={project.firmaImageDataUrl}
+          firmaPropietario={project.firmaPropietarioImageDataUrl}
+          proyectistaNombre={project.proyectista}
+          propietarioNombre={project.propietario}
+          onClose={() => setSigningItemId(null)}
+          onApplySignedPdf={(signedBlob, originalBlob, signedWith) => {
+            const existing = uploadedFiles[signingItemId];
+            if (!existing) return;
+            onUpdateUploadedFile(signingItemId, {
+              ...existing,
+              blob: signedBlob,
+              size: signedBlob.size,
+              originalBlob,
+              signedWith,
+            });
+            setFeedback({
+              type: 'success',
+              text: `Firmas aplicadas correctamente sobre ${
+                computedNames[signingItemId]?.fileName ?? existing.fileName
+              }.`,
+            });
+          }}
+          onRevertOriginal={() => {
+            const existing = uploadedFiles[signingItemId];
+            if (!existing || !existing.originalBlob) return;
+            onUpdateUploadedFile(signingItemId, {
+              fileName: existing.fileName,
+              size: existing.originalBlob.size,
+              lastModified: existing.lastModified,
+              blob: existing.originalBlob,
+            });
+            setFeedback({
+              type: 'success',
+              text: 'Se restauró el plano original sin firmas.',
+            });
+          }}
+          onGoToSignaturesSetup={onGoToSignaturesSetup}
+        />
       )}
     </div>
   );

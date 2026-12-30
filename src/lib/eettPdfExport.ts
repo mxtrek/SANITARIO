@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
 import { ensureCustomPdfFont } from './docFonts';
 import { buildEettDocument, type EettBlock, type EettTextRun } from './eettContent';
+import { fitSizeContain, getDataUrlDimensions } from './imageFit';
 import { drawJustifiedPlainLine, drawJustifiedRuns } from './pdfText';
 import type { ProjectData } from './types';
 
@@ -499,30 +500,38 @@ async function buildEettPdfDoc(project: ProjectData): Promise<jsPDF> {
   const rightColCenter = marginL + contentW * 0.75;
   const sigImgH = sigCompact ? 13 : 16;
 
-  if (project.firmaImageDataUrl) {
-    try {
-      doc.addImage(
-        project.firmaImageDataUrl,
-        leftColCenter - 20,
-        y,
-        40,
-        sigImgH,
-        undefined,
-        'FAST'
-      );
-    } catch {
-      doc.setDrawColor(90, 90, 90);
-      doc.line(leftColCenter - 22, y + sigImgH, leftColCenter + 22, y + sigImgH);
+  const drawFittedSignature = async (dataUrl: string | null, colCenter: number) => {
+    if (dataUrl) {
+      try {
+        let dims = await getDataUrlDimensions(dataUrl);
+        if (!dims) {
+          const props = doc.getImageProperties(dataUrl);
+          if (props && props.width > 0 && props.height > 0) {
+            dims = { width: props.width, height: props.height };
+          }
+        }
+        const fit = fitSizeContain(dims?.width ?? 44, dims?.height ?? sigImgH, 44, sigImgH, 'bottom');
+        doc.addImage(
+          dataUrl,
+          colCenter - fit.width / 2,
+          y + sigImgH - fit.height,
+          fit.width,
+          fit.height,
+          undefined,
+          'FAST'
+        );
+        return;
+      } catch {
+        // fallback to line below
+      }
     }
-  } else {
     doc.setDrawColor(90, 90, 90);
     doc.setLineWidth(0.25);
-    doc.line(leftColCenter - 22, y + sigImgH, leftColCenter + 22, y + sigImgH);
-  }
+    doc.line(colCenter - 22, y + sigImgH, colCenter + 22, y + sigImgH);
+  };
 
-  doc.setDrawColor(90, 90, 90);
-  doc.setLineWidth(0.25);
-  doc.line(rightColCenter - 22, y + sigImgH, rightColCenter + 22, y + sigImgH);
+  await drawFittedSignature(project.firmaImageDataUrl, leftColCenter);
+  await drawFittedSignature(project.firmaPropietarioImageDataUrl, rightColCenter);
 
   const nameY = y + sigImgH + 4.5;
   doc.setFont(pdfFont, 'bold');
