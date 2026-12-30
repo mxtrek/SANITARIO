@@ -9,11 +9,11 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { calculateProject } from '../lib/calculations';
 import {
   deleteSavedProject,
   exportProjectToJsonFile,
   getSuggestedProjectName,
+  hydrateProjectData,
   listSavedProjects,
   parseImportedProjectJson,
   saveProjectToBrowser,
@@ -104,7 +104,8 @@ export function SaveLoadModal({
   };
 
   const handleLoadRecord = (rec: SavedProjectRecord) => {
-    onLoadProject(rec.data, `Proyecto "${rec.name}" cargado`, rec.name);
+    const hydrated = hydrateProjectData(rec.data as unknown as Record<string, unknown>);
+    onLoadProject(hydrated, `Proyecto "${rec.name}" cargado`, rec.name);
     onClose();
   };
 
@@ -183,7 +184,7 @@ export function SaveLoadModal({
               Archivo de datos (.json)
             </h3>
             <p className="text-xs text-slate-600">
-              Descarga todos los datos ingresados (propietario, solución, artefactos, cámaras, notas y logo) en un archivo portable o carga uno guardado previamente.
+              Guarda en un solo archivo las 3 secciones del proyecto (Memoria de Cálculo, Especificaciones Técnicas y Pendientes de Cámaras) o carga un archivo guardado previamente.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <button
@@ -249,7 +250,9 @@ export function SaveLoadModal({
             ) : (
               <div className="divide-y divide-slate-200 border border-slate-200 rounded-md">
                 {savedList.map((rec) => {
-                  const summary = calculateProject(rec.data);
+                  const tramoCount = Array.isArray(rec.data.pendientes?.tramos)
+                    ? rec.data.pendientes.tramos.length
+                    : 0;
                   return (
                     <div
                       key={rec.id}
@@ -262,7 +265,9 @@ export function SaveLoadModal({
                         <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
                           <span>{rec.data.comuna || 'Sin comuna'}</span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">{summary.totalUEH} U.E.H.</span>
+                          <span className="font-mono tabular-nums">
+                            {tramoCount} {tramoCount === 1 ? 'tramo' : 'tramos'}
+                          </span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">{formatDate(rec.updatedAt)}</span>
                         </div>

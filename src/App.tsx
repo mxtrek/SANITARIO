@@ -19,6 +19,7 @@ import {
 import { ConfigModal } from './components/ConfigModal';
 import { EettPreview } from './components/EettPreview';
 import { MemoriaPreview } from './components/MemoriaPreview';
+import { PendientesWorkspace } from './components/PendientesWorkspace';
 import { SaveLoadModal } from './components/SaveLoadModal';
 import { StepCalculos } from './components/steps/StepCalculos';
 import { StepEett } from './components/steps/StepEett';
@@ -32,6 +33,11 @@ import { getDocFontSpec, isValidTipografia } from './lib/docFonts';
 import { generateEettPdf } from './lib/eettPdfExport';
 import { generateEettWord } from './lib/eettWordExport';
 import { generateMemoriaPdf } from './lib/pdfExport';
+import {
+  hydratePendientesState,
+  loadLegacyPendientesState,
+  type PendientesSheetState,
+} from './lib/pendientesCalc';
 import { getSuggestedProjectName, saveProjectToBrowser } from './lib/projectStorage';
 import { generateMemoriaWord } from './lib/wordExport';
 import type { DocumentoActivo, ProjectData } from './lib/types';
@@ -130,19 +136,25 @@ function loadInitialProject(): ProjectData {
                 incluirCloradoraDecloradora: merged.incluirCamaraContacto,
               }
         );
+        merged.pendientes = parsed.pendientes
+          ? hydratePendientesState(parsed.pendientes, base.pendientes)
+          : loadLegacyPendientesState() ?? base.pendientes;
         return merged;
       }
     }
   } catch {
     // fallback to example
   }
-  return createExampleProject();
+  const example = createExampleProject();
+  const legacyPendientes = loadLegacyPendientesState();
+  return legacyPendientes ? { ...example, pendientes: legacyPendientes } : example;
 }
 
 export default function App() {
   const [project, setProject] = useState<ProjectData>(loadInitialProject);
   const [step, setStep] = useState<number>(0);
   const [activeDoc, setActiveDoc] = useState<DocumentoActivo>('memoria');
+  const [activeSection, setActiveSection] = useState<'documentos' | 'pendientes'>('documentos');
   const [exportingMemoriaPdf, setExportingMemoriaPdf] = useState(false);
   const [exportingMemoriaWord, setExportingMemoriaWord] = useState(false);
   const [exportingEettPdf, setExportingEettPdf] = useState(false);
@@ -162,6 +174,7 @@ export default function App() {
 
   const calc = calculateProject(project);
   const canExportMemoria = project.artefactosValidados && calc.totalArtefactos > 0;
+  const isPendientes = activeSection === 'pendientes';
   const isEettDoc = activeDoc === 'eett';
 
   useEffect(() => {
@@ -289,6 +302,15 @@ export default function App() {
     setProject((prev) => ({ ...prev, ...patch }));
   };
 
+  const handlePendientesChange = (
+    next: PendientesSheetState | ((prev: PendientesSheetState) => PendientesSheetState)
+  ) => {
+    setProject((prev) => ({
+      ...prev,
+      pendientes: typeof next === 'function' ? next(prev.pendientes) : next,
+    }));
+  };
+
   const handleDownloadMemoriaPdf = async () => {
     if (!canExportMemoria) {
       setStep(2);
@@ -382,109 +404,142 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F4F6F8] text-slate-900">
       {/* Clean 3-zone Top Bar */}
       <header className="no-print sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-6">
-        {/* Zone 1: Brand wordmark */}
-        <a
-          href="#inicio"
-          onClick={(e) => {
-            e.preventDefault();
-            setStep(0);
-          }}
-          className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
-        >
-          Memoria Sanitaria
-        </a>
+        {/* Zone 1: Brand wordmark + Project Name */}
+        <div className="flex items-center gap-2.5 min-w-0 shrink">
+          <a
+            href="#inicio"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveSection('documentos');
+              setStep(0);
+            }}
+            className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+          >
+            Proyecto Sanitario
+          </a>
+          <span aria-hidden="true" className="hidden sm:inline text-slate-300 shrink-0">
+            /
+          </span>
+          <span
+            title={`${project.identificacionLote || 'Nuevo proyecto'}${
+              project.comuna ? ` · ${project.comuna}` : ''
+            }`}
+            className="hidden sm:inline text-xs font-medium text-slate-600 truncate max-w-[180px] lg:max-w-[260px]"
+          >
+            {project.identificacionLote || 'Nuevo proyecto'}
+            {project.comuna ? ` · ${project.comuna}` : ''}
+          </span>
+        </div>
 
         {/* Zone 2: Single-line step nav links */}
-        <nav className="hidden md:flex items-center gap-4 lg:gap-5 text-sm font-medium">
-          {STEPS.map((s) => {
-            const active = step === s.id;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => handleGoToStep(s.id)}
-                className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'border-[#B91C1C] text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                {s.label}
-              </button>
-            );
-          })}
-        </nav>
+        {!isPendientes && (
+          <nav className="hidden md:flex items-center gap-4 lg:gap-5 text-sm font-medium">
+            {STEPS.map((s) => {
+              const active = step === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleGoToStep(s.id)}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'border-[#B91C1C] text-slate-900'
+                      : 'border-transparent text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              );
+            })}
+          </nav>
+        )}
 
         {/* Zone 3: Active document PDF & Word downloads + config */}
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            disabled={activePdfBusy}
-            onClick={handleActivePdfDownload}
-            title={
-              isEettDoc
-                ? 'Descargar Especificaciones Técnicas en PDF'
-                : canExportMemoria
-                ? 'Descargar Memoria de Cálculo en PDF'
-                : 'Valida manualmente la Tabla N°2 en Artefactos para habilitar la descarga'
-            }
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              activeCanExport
-                ? 'bg-[#B91C1C] text-white hover:bg-[#991B1B]'
-                : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-            }`}
-          >
-            <Download className="w-3.5 h-3.5" />
-            {activePdfBusy ? 'Generando…' : isEettDoc ? 'PDF EETT' : 'PDF Memoria'}
-          </button>
-          <button
-            type="button"
-            disabled={activeWordBusy}
-            onClick={handleActiveWordDownload}
-            title={
-              isEettDoc
-                ? 'Descargar Especificaciones Técnicas en Word (.docx)'
-                : canExportMemoria
-                ? 'Descargar Memoria de Cálculo en Word (.docx)'
-                : 'Valida manualmente la Tabla N°2 en Artefactos para habilitar la descarga'
-            }
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              activeCanExport
-                ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
-                : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-            }`}
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            {activeWordBusy ? 'Generando…' : isEettDoc ? 'Word EETT' : 'Word Memoria'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfigOpen(true)}
-            title="Configurar tamaño de hoja y tipografía de los documentos"
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Settings className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Configuración</span>
-          </button>
+          {!isPendientes ? (
+            <>
+              <button
+                type="button"
+                disabled={activePdfBusy}
+                onClick={handleActivePdfDownload}
+                title={
+                  isEettDoc
+                    ? 'Descargar Especificaciones Técnicas en PDF'
+                    : canExportMemoria
+                    ? 'Descargar Memoria de Cálculo en PDF'
+                    : 'Valida manualmente la Tabla N°2 en Artefactos para habilitar la descarga'
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  activeCanExport
+                    ? 'bg-[#B91C1C] text-white hover:bg-[#991B1B]'
+                    : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                }`}
+              >
+                <Download className="w-3.5 h-3.5" />
+                {activePdfBusy ? 'Generando…' : isEettDoc ? 'PDF EETT' : 'PDF Memoria'}
+              </button>
+              <button
+                type="button"
+                disabled={activeWordBusy}
+                onClick={handleActiveWordDownload}
+                title={
+                  isEettDoc
+                    ? 'Descargar Especificaciones Técnicas en Word (.docx)'
+                    : canExportMemoria
+                    ? 'Descargar Memoria de Cálculo en Word (.docx)'
+                    : 'Valida manualmente la Tabla N°2 en Artefactos para habilitar la descarga'
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  activeCanExport
+                    ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
+                    : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                }`}
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                {activeWordBusy ? 'Generando…' : isEettDoc ? 'Word EETT' : 'Word Memoria'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfigOpen(true)}
+                title="Configurar tamaño de hoja y tipografía de los documentos"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Configuración</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActiveSection('documentos')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              Volver a documentos
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Secondary workspace toolbar: Document section switcher + project status + quick save */}
+      {/* Secondary workspace toolbar: Section switcher + project status + quick save */}
       <div className="no-print bg-white border-b border-slate-200 px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3 text-slate-600 min-w-0">
-          {/* Segmented Document Switcher: Memoria de Cálculo | Especificaciones Técnicas */}
+          {/* Segmented Section Switcher: Memoria | EETT | Pendientes de Cámaras */}
           <div
             role="tablist"
-            aria-label="Documento activo"
-            className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md shrink-0"
+            aria-label="Sección activa"
+            className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md shrink-0 overflow-x-auto max-w-full"
           >
             <button
               type="button"
               role="tab"
-              aria-selected={activeDoc === 'memoria'}
-              onClick={() => setActiveDoc('memoria')}
+              aria-selected={!isPendientes && activeDoc === 'memoria'}
+              onClick={() => {
+                setActiveSection('documentos');
+                setActiveDoc('memoria');
+              }}
               className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
-                activeDoc === 'memoria'
+                !isPendientes && activeDoc === 'memoria'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -494,38 +549,33 @@ export default function App() {
             <button
               type="button"
               role="tab"
-              aria-selected={activeDoc === 'eett'}
-              onClick={() => setActiveDoc('eett')}
+              aria-selected={!isPendientes && activeDoc === 'eett'}
+              onClick={() => {
+                setActiveSection('documentos');
+                setActiveDoc('eett');
+              }}
               className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
-                activeDoc === 'eett'
+                !isPendientes && activeDoc === 'eett'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Especificaciones Técnicas
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isPendientes}
+              onClick={() => setActiveSection('pendientes')}
+              className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+                isPendientes
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Pendientes de Cámaras
+            </button>
           </div>
-
-          <span className="hidden sm:inline truncate font-medium text-slate-800">
-            {project.identificacionLote || 'Nuevo proyecto'}
-            {project.comuna ? ` · ${project.comuna}` : ''}
-          </span>
-          <span aria-hidden="true" className="hidden md:inline text-slate-300">
-            /
-          </span>
-          <span className="hidden md:inline font-mono tabular-nums whitespace-nowrap">
-            {calc.totalUEH} U.E.H.
-          </span>
-          <span aria-hidden="true" className="hidden xl:inline text-slate-300">
-            ·
-          </span>
-          <span
-            className={`hidden xl:inline whitespace-nowrap font-medium ${
-              canExportMemoria ? 'text-emerald-700' : 'text-amber-700'
-            }`}
-          >
-            {canExportMemoria ? 'Tabla 2 validada' : 'Falta validar Tabla 2'}
-          </span>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
@@ -537,7 +587,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleQuickSave}
-            title="Guardar avances al instante (Ctrl+S)"
+            title="Guardar avances de las 3 secciones al instante (Ctrl+S)"
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded font-semibold transition-colors whitespace-nowrap ${
               justSaved
                 ? 'bg-emerald-600 text-white border border-emerald-600'
@@ -550,7 +600,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setSaveModalOpen(true)}
-            title="Ver proyectos guardados, exportar o importar archivo JSON"
+            title="Ver proyectos guardados, exportar o importar archivo JSON compartido"
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-slate-300 bg-white text-slate-900 font-medium hover:bg-slate-50 transition-colors whitespace-nowrap"
           >
             <FolderOpen className="w-3.5 h-3.5" />
@@ -566,37 +616,41 @@ export default function App() {
           </button>
 
           {/* Mobile form / preview toggle */}
-          <button
-            type="button"
-            onClick={() => setMobileView((v) => (v === 'form' ? 'preview' : 'form'))}
-            className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-300 bg-slate-50 text-slate-800 font-medium whitespace-nowrap"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            {mobileView === 'form' ? 'Ver documento' : 'Editar'}
-          </button>
+          {!isPendientes && (
+            <button
+              type="button"
+              onClick={() => setMobileView((v) => (v === 'form' ? 'preview' : 'form'))}
+              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-300 bg-slate-50 text-slate-800 font-medium whitespace-nowrap"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {mobileView === 'form' ? 'Ver documento' : 'Editar'}
+            </button>
+          )}
         </div>
       </div>
 
       {/* Mobile step switcher */}
-      <div className="no-print md:hidden bg-white border-b border-slate-200 px-3 py-1.5 flex items-center gap-1 overflow-x-auto">
-        {STEPS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => {
-              handleGoToStep(s.id);
-              setMobileView('form');
-            }}
-            className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 ${
-              step === s.id
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            {s.id + 1}. {s.label}
-          </button>
-        ))}
-      </div>
+      {!isPendientes && (
+        <div className="no-print md:hidden bg-white border-b border-slate-200 px-3 py-1.5 flex items-center gap-1 overflow-x-auto">
+          {STEPS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => {
+                handleGoToStep(s.id);
+                setMobileView('form');
+              }}
+              className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 ${
+                step === s.id
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {s.id + 1}. {s.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {exportError && (
         <div className="no-print bg-red-50 border-b border-red-200 px-6 py-2 text-xs text-red-800 flex items-center gap-2">
@@ -605,7 +659,15 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Split Workspace */}
+      {/* Main Workspace: Full-width Pendientes Spreadsheet OR Split Document Workspace */}
+      {isPendientes ? (
+        <main className="flex-1 flex flex-col min-h-0 bg-[#F4F6F8]">
+          <PendientesWorkspace
+            state={project.pendientes}
+            onChange={handlePendientesChange}
+          />
+        </main>
+      ) : (
       <main
         ref={mainRef}
         className={`flex-1 flex flex-col lg:flex-row min-h-0 ${isDragging ? 'select-none' : ''}`}
@@ -790,6 +852,7 @@ export default function App() {
             : [formSection, divider, previewSection];
         })()}
       </main>
+      )}
 
       <SaveLoadModal
         open={saveModalOpen}

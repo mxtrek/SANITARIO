@@ -1,3 +1,5 @@
+import type { PendientesSheetState } from './pendientesCalc';
+
 export type ClaseArtefacto = 1 | 2 | 3;
 
 export type TipoSolucion = 'particular' | 'publica';
@@ -248,4 +250,7 @@ export interface ProjectData {
 
   // Especificaciones Técnicas (EETT)
   eett: EettConfig;
+
+  // Planilla de Pendientes de Cámaras
+  pendientes: PendientesSheetState;
 }

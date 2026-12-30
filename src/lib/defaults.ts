@@ -1,4 +1,5 @@
 import { ARTEFACTOS_CATALOGO, MESES_ES } from './normativa';
+import { createBlankPendientesState, createExamplePendientesState } from './pendientesCalc';
 import type { ArtefactoEntry, EettConfig, ProjectData } from './types';
 
 function currentMonthYear(): string {
@@ -225,6 +226,7 @@ export function createExampleProject(): ProjectData {
       incluirCloradoraDecloradora: true,
       solucionTratamiento: 'auto',
     }),
+    pendientes: createExamplePendientesState(),
   };
 }
 
@@ -361,5 +363,6 @@ export function createBlankProject(): ProjectData {
       incluirCloradoraDecloradora: false,
       solucionTratamiento: 'auto',
     }),
+    pendientes: createBlankPendientesState(),
   };
 }

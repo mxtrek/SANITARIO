@@ -1,9 +1,10 @@
 import { createBlankProject } from './defaults';
 import { isValidTipografia } from './docFonts';
+import { createBlankPendientesState, hydratePendientesState } from './pendientesCalc';
 import type { ProjectData } from './types';
 
 const SAVED_LIST_KEY = 'memoria_alcantarillado_saved_list_v1';
-const EXPORT_FORMAT_VERSION = 1;
+const EXPORT_FORMAT_VERSION = 2;
 
 export interface SavedProjectRecord {
   id: string;
@@ -120,7 +121,7 @@ export function exportProjectToJsonFile(project: ProjectData): string {
     .replace(/^_+|_+$/g, '')
     .toUpperCase();
 
-  const fileName = `MEMORIA_ALCANTARILLADO_${baseName || 'PROYECTO'}.json`;
+  const fileName = `PROYECTO_SANITARIO_${baseName || 'PROYECTO'}.json`;
   const blob = new Blob([JSON.stringify(envelope, null, 2)], {
     type: 'application/json;charset=utf-8',
   });
@@ -135,7 +136,7 @@ export function exportProjectToJsonFile(project: ProjectData): string {
   return fileName;
 }
 
-function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData {
+export function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData {
   const blank = createBlankProject();
   const merged: ProjectData = {
     ...blank,
@@ -223,6 +224,10 @@ function hydrateProjectData(rawObj: Record<string, unknown>): ProjectData {
           incluirCloradoraDecloradora: merged.incluirCamaraContacto,
         }),
   };
+  merged.pendientes = hydratePendientesState(
+    rawObj.pendientes,
+    createBlankPendientesState()
+  );
 
   return merged;
 }
@@ -245,13 +250,14 @@ export function parseImportedProjectJson(
       'artefactos' in candidate ||
       'propietario' in candidate ||
       'tipoSolucion' in candidate ||
-      'direccion' in candidate;
+      'direccion' in candidate ||
+      'pendientes' in candidate;
 
     if (!hasExpectedKeys) {
       return {
         ok: false,
         error:
-          'Este archivo JSON no corresponde a una memoria de alcantarillado exportada por la aplicación.',
+          'Este archivo JSON no corresponde a un proyecto sanitario exportado por la aplicación.',
       };
     }
 
