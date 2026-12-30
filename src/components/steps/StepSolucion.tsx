@@ -41,7 +41,7 @@ export function StepSolucion({ project, onChange }: StepSolucionProps) {
     <div className="space-y-8">
       <div>
         <h2 className="text-xl font-semibold text-slate-900 tracking-tight">
-          2. Tipo de solución y unidades
+          2. Elementos del sistema
         </h2>
         <p className="text-sm text-slate-600 mt-1">
           Indica si el proyecto corresponde a una solución particular o conexión a red pública, y selecciona exactamente qué cámaras y sistemas se incluirán en la memoria.

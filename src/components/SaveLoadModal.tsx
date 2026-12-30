@@ -24,16 +24,20 @@ import type { ProjectData } from '../lib/types';
 interface SaveLoadModalProps {
   open: boolean;
   project: ProjectData;
+  activeProjectName?: string | null;
   onClose: () => void;
-  onLoadProject: (loaded: ProjectData, message: string) => void;
+  onLoadProject: (loaded: ProjectData, message: string, projectName?: string) => void;
+  onSavedProjectName?: (name: string) => void;
   onNotify: (message: string) => void;
 }
 
 export function SaveLoadModal({
   open,
   project,
+  activeProjectName,
   onClose,
   onLoadProject,
+  onSavedProjectName,
   onNotify,
 }: SaveLoadModalProps) {
   const [savedList, setSavedList] = useState<SavedProjectRecord[]>([]);
@@ -43,9 +47,9 @@ export function SaveLoadModal({
   useEffect(() => {
     if (!open) return;
     setSavedList(listSavedProjects());
-    setProjectName(getSuggestedProjectName(project));
+    setProjectName(activeProjectName?.trim() || getSuggestedProjectName(project));
     setFeedback(null);
-  }, [open, project]);
+  }, [open, project, activeProjectName]);
 
   useEffect(() => {
     if (!open) return;
@@ -70,6 +74,7 @@ export function SaveLoadModal({
       type: 'ok',
       text: `Proyecto "${res.saved.name}" guardado en este navegador.`,
     });
+    onSavedProjectName?.(res.saved.name);
     onNotify(`Guardado "${res.saved.name}"`);
   };
 
@@ -99,7 +104,7 @@ export function SaveLoadModal({
   };
 
   const handleLoadRecord = (rec: SavedProjectRecord) => {
-    onLoadProject(rec.data, `Proyecto "${rec.name}" cargado`);
+    onLoadProject(rec.data, `Proyecto "${rec.name}" cargado`, rec.name);
     onClose();
   };
 

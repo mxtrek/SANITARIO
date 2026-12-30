@@ -85,7 +85,7 @@ export function StepTabla2({ project, onChange }: StepTabla2Props) {
     <div className="space-y-7">
       <div>
         <h2 className="text-xl font-semibold text-slate-900 tracking-tight">
-          3. Tabla N°2 — Artefactos y clase (RIDAA)
+          3. Artefactos (Tabla N°2 — RIDAA)
         </h2>
         <p className="text-sm text-slate-600 mt-1">
           Selecciona la clase de los artefactos según el Anexo N°5 del RIDAA, ingresa la cantidad de cada artefacto proyectado y confirma la validación manual antes de exportar en PDF o Word.

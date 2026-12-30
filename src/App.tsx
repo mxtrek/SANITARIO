@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import {
   AlertTriangle,
   ArrowLeftRight,
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
   Eye,
   FileDown,
   FilePlus2,
-  FileText,
+  FolderOpen,
   GripVertical,
   Save,
   Settings,
@@ -27,6 +28,7 @@ import { calculateProject } from './lib/calculations';
 import { createBlankProject, createExampleProject } from './lib/defaults';
 import { getDocFontSpec, isValidTipografia } from './lib/docFonts';
 import { generateMemoriaPdf } from './lib/pdfExport';
+import { getSuggestedProjectName, saveProjectToBrowser } from './lib/projectStorage';
 import { generateMemoriaWord } from './lib/wordExport';
 import type { ProjectData } from './lib/types';
 
@@ -55,8 +57,8 @@ function loadInitialLayout(): { leftPercent: number; swapped: boolean } {
 
 const STEPS = [
   { id: 0, label: 'Datos' },
-  { id: 1, label: 'Solución' },
-  { id: 2, label: 'Tabla 2' },
+  { id: 1, label: 'Elementos del sistema' },
+  { id: 2, label: 'Artefactos' },
   { id: 3, label: 'Cálculos' },
   { id: 4, label: 'Revisión' },
 ];
@@ -128,9 +130,12 @@ export default function App() {
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [activeProjectName, setActiveProjectName] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
   const [layout, setLayout] = useState(loadInitialLayout);
   const [isDragging, setIsDragging] = useState(false);
   const mainRef = useRef<HTMLElement | null>(null);
+  const quickSaveRef = useRef<() => void>(() => {});
 
   const calc = calculateProject(project);
   const canExport = project.artefactosValidados && calc.totalArtefactos > 0;
@@ -148,6 +153,23 @@ export default function App() {
     const t = window.setTimeout(() => setStatusMessage(null), 4000);
     return () => window.clearTimeout(t);
   }, [statusMessage]);
+
+  useEffect(() => {
+    if (!justSaved) return;
+    const t = window.setTimeout(() => setJustSaved(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [justSaved]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        quickSaveRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (mainRef.current) {
@@ -205,12 +227,32 @@ export default function App() {
     }
   };
 
-  const handleLoadProject = (loaded: ProjectData, message: string) => {
+  const handleLoadProject = (loaded: ProjectData, message: string, projectName?: string) => {
     setProject(loaded);
+    setActiveProjectName(projectName ?? null);
     setStep(0);
     setExportError(null);
     setStatusMessage(message);
   };
+
+  const handleQuickSave = () => {
+    const targetName = activeProjectName?.trim() || getSuggestedProjectName(project);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
+    } catch {
+      // handled below if browser storage is full
+    }
+    const res = saveProjectToBrowser(targetName, project);
+    if (!res.ok) {
+      setExportError(res.error);
+      return;
+    }
+    setExportError(null);
+    setActiveProjectName(res.saved.name);
+    setJustSaved(true);
+    setStatusMessage(`Avances guardados en "${res.saved.name}"`);
+  };
+  quickSaveRef.current = handleQuickSave;
 
   const handlePatch = (patch: Partial<ProjectData>) => {
     setProject((prev) => ({ ...prev, ...patch }));
@@ -252,13 +294,9 @@ export default function App() {
     }
   };
 
-  const handleResetExample = () => {
-    setProject(createExampleProject());
-    setExportError(null);
-  };
-
   const handleNewBlank = () => {
     setProject(createBlankProject());
+    setActiveProjectName(null);
     setStep(0);
     setExportError(null);
   };
@@ -280,7 +318,7 @@ export default function App() {
         </a>
 
         {/* Zone 2: 5 concise single-line nav links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+        <nav className="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-medium">
           {STEPS.map((s) => {
             const active = step === s.id;
             return (
@@ -375,27 +413,33 @@ export default function App() {
           </span>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           {statusMessage && (
-            <span className="hidden xl:inline text-emerald-700 font-medium whitespace-nowrap">
+            <span className="hidden sm:inline text-emerald-700 font-medium whitespace-nowrap">
               {statusMessage}
             </span>
           )}
           <button
             type="button"
-            onClick={() => setSaveModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-slate-300 bg-white text-slate-900 font-medium hover:bg-slate-50 transition-colors whitespace-nowrap"
+            onClick={handleQuickSave}
+            title="Guardar avances al instante (Ctrl+S)"
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded font-semibold transition-colors whitespace-nowrap ${
+              justSaved
+                ? 'bg-emerald-600 text-white border border-emerald-600'
+                : 'bg-slate-900 text-white border border-slate-900 hover:bg-slate-800'
+            }`}
           >
-            <Save className="w-3.5 h-3.5" />
-            Guardar / Cargar
+            {justSaved ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+            {justSaved ? 'Guardado' : 'Guardar rápido'}
           </button>
           <button
             type="button"
-            onClick={handleResetExample}
-            className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap"
+            onClick={() => setSaveModalOpen(true)}
+            title="Ver proyectos guardados, exportar o importar archivo JSON"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-slate-300 bg-white text-slate-900 font-medium hover:bg-slate-50 transition-colors whitespace-nowrap"
           >
-            <FileText className="w-3.5 h-3.5" />
-            Cargar ejemplo Lote 3
+            <FolderOpen className="w-3.5 h-3.5" />
+            Proyectos / JSON
           </button>
           <button
             type="button"
@@ -622,8 +666,10 @@ export default function App() {
       <SaveLoadModal
         open={saveModalOpen}
         project={project}
+        activeProjectName={activeProjectName}
         onClose={() => setSaveModalOpen(false)}
         onLoadProject={handleLoadProject}
+        onSavedProjectName={(name) => setActiveProjectName(name)}
         onNotify={(msg) => setStatusMessage(msg)}
       />
 
